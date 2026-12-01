@@ -4,7 +4,12 @@ on:
   schedule:
     - cron: "5 20 * * 1"
       timezone: "Europe/Madrid"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      video_id:
+        description: "ID de YouTube a publicar (backfill). Vacío = buscar el último episodio."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -25,6 +30,7 @@ jobs:
         env:
           CO_API_KEY: ${{ secrets.COHERE_TOKEN }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          VIDEO_ID: ${{ inputs.video_id }}
         run: bun run scrape:latest
 
       - name: Commit and push
