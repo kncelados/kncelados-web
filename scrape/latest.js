@@ -6,6 +6,9 @@ const EPISODES_DIR = new URL("../src/lib/episodes/", import.meta.url);
 const EPISODES_JS = new URL("./episodes.js", import.meta.url);
 const WATCH_URL = "https://www.youtube.com/watch?v=";
 const API_KEY = process.env.YOUTUBE_API_KEY;
+// Backfill: permite publicar un vídeo concreto en vez de buscar el último episodio.
+// Uso local: `node ./scrape/latest.js <videoId>`
+const FORCED_VIDEO_ID = process.env.VIDEO_ID || process.argv[2] || null;
 
 if (!API_KEY) {
   console.error("Error: YOUTUBE_API_KEY no está definida en el entorno.");
@@ -105,42 +108,65 @@ function bestThumbnail(thumbnails) {
   );
 }
 
-async function main() {
+async function resolveTarget() {
+  if (FORCED_VIDEO_ID) {
+    console.log(`Backfill: vídeo indicado explícitamente (${FORCED_VIDEO_ID})`);
+    const meta = await getVideoMeta(FORCED_VIDEO_ID);
+    return { id: FORCED_VIDEO_ID, title: meta.snippet.title, meta };
+  }
+
   console.log(`Buscando el último episodio entre los ${MAX_UPLOADS} uploads más recientes...`);
   const uploads = await getRecentUploads(MAX_UPLOADS);
-  const { match: latest, skipped } = pickLatestEpisode(uploads);
+  const { match, skipped } = pickLatestEpisode(uploads);
 
   for (const title of skipped) {
     console.log(`Omitido (no es episodio): "${title}"`);
   }
 
-  if (!latest) {
+  if (!match) {
     console.error(
       `Error: ninguno de los últimos ${uploads.length} uploads anuncia temporada y episodio (formato "KNC 4x46" o "... | 4x46"). No se puede determinar número de episodio.`,
     );
     process.exit(1);
   }
 
-  console.log(`Último episodio publicado: "${latest.title}" (id: ${latest.id})`);
+  return { id: match.id, title: match.title, meta: null };
+}
 
-  if (await episodeExists(latest.id)) {
+async function main() {
+  const target = await resolveTarget();
+  const parsed = parseTitle(target.title);
+
+  if (!parsed) {
+    console.error(
+      `Error: el título "${target.title}" no anuncia temporada y episodio (formato "KNC 4x46" o "... | 4x46"). No se puede determinar número de episodio.`,
+    );
+    process.exit(1);
+  }
+
+  console.log(`Episodio: "${target.title}" (id: ${target.id})`);
+
+  if (await episodeExists(target.id)) {
     console.log("Episodio ya scrapeado. Sin cambios.");
     process.exit(0);
   }
 
-  const { season, episode } = latest;
+  const { season, episode } = parsed;
   console.log(`Detectado: Temporada ${season}, Episodio ${episode}`);
 
   const existing = await getExistingEpisodeData(season, episode);
-  if (existing && existing.id !== latest.id) {
-    console.error(`Error: ya existe ${seasonEpisodeKey(season, episode)}.json con id "${existing.id}", pero el nuevo tiene id "${latest.id}". Colisión detectada — no se sobreescribe.`);
+  if (existing && existing.id !== target.id) {
+    console.error(`Error: ya existe ${seasonEpisodeKey(season, episode)}.json con id "${existing.id}", pero el nuevo tiene id "${target.id}". Colisión detectada — no se sobreescribe.`);
     process.exit(1);
   }
 
-  console.log("Obteniendo metadatos via YouTube Data API...");
-  const meta = await getVideoMeta(latest.id);
+  let meta = target.meta;
+  if (!meta) {
+    console.log("Obteniendo metadatos via YouTube Data API...");
+    meta = await getVideoMeta(target.id);
+  }
   const { title, description, thumbnails } = meta.snippet;
-  const image = bestThumbnail(thumbnails) || `https://i.ytimg.com/vi/${latest.id}/maxresdefault.jpg`;
+  const image = bestThumbnail(thumbnails) || `https://i.ytimg.com/vi/${target.id}/maxresdefault.jpg`;
 
   const desc = description || "";
   const spotifyMatch = desc.match(/https:\/\/open\.spotify\.com\/episode\/\S+/);
@@ -156,11 +182,11 @@ async function main() {
     createdAt,
     episode,
     season,
-    id: latest.id,
+    id: target.id,
     title,
     description: rewritten,
     image,
-    url: WATCH_URL + latest.id,
+    url: WATCH_URL + target.id,
     spotifyUrl,
   };
 
@@ -170,7 +196,7 @@ async function main() {
   console.log(`Escrito ${filename}`);
 
   console.log("Añadiendo a scrape/episodes.js...");
-  await prependEpisodesJs({ episode, season, id: latest.id });
+  await prependEpisodesJs({ episode, season, id: target.id });
   console.log("Actualizado scrape/episodes.js");
 
   console.log("Hecho.");
