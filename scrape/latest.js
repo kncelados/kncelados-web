@@ -1,6 +1,6 @@
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { remakeDescription } from "./remake.js";
-import { MAX_UPLOADS, pickLatestEpisode } from "./pickEpisode.js";
+import { MAX_UPLOADS, parseTitle, pickLatestEpisode } from "./pickEpisode.js";
 
 const EPISODES_DIR = new URL("../src/lib/episodes/", import.meta.url);
 const EPISODES_JS = new URL("./episodes.js", import.meta.url);
