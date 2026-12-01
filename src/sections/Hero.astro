@@ -203,6 +203,17 @@ const rightOrder = [7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 6, 7];
     background: radial-gradient(ellipse at center, transparent 40%, rgb(3 3 10 / 0.85) 100%);
   }
 
+  /* Los carriles son decorativos: esperan a tener fotograma antes de aparecer,
+     para no mostrar las pildoras de visitas flotando sobre el vacio. */
+  #hero-rails {
+    opacity: 0;
+    transition: opacity 800ms ease-out;
+  }
+
+  #hero-rails.is-ready {
+    opacity: 1;
+  }
+
   .hero-fade {
     height: 35vh;
     background: linear-gradient(to top, var(--color-dark-950) 0%, transparent 100%);
@@ -240,6 +251,10 @@ const rightOrder = [7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 6, 7];
     .carousel-drift-left,
     .carousel-drift-right {
       animation: none;
+    }
+
+    #hero-rails {
+      transition: none;
     }
   }
 </style>
@@ -315,11 +330,54 @@ const rightOrder = [7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 6, 7];
     apply();
     videos[pos].muted = true;
     videos[pos].play().catch(() => {});
+    return videos[pos];
   }
 
-  document.querySelectorAll<HTMLElement>(".carousel-viewport").forEach(initReel);
+  /* Espera a que el video de arranque de cada carril tenga fotograma (readyState
+     HAVE_CURRENT_DATA) y entonces descubre los carriles con un fade. El timeout
+     evita que un video lento deje el hero vacio para siempre. */
+  const REVEAL_TIMEOUT = 3000;
+
+  function revealRails(startVideos: (HTMLVideoElement | undefined)[]) {
+    const rails = document.getElementById("hero-rails");
+    if (!rails || rails.classList.contains("is-ready")) return;
+
+    let shown = false;
+    const show = () => {
+      if (shown) return;
+      shown = true;
+      rails.classList.add("is-ready");
+    };
+
+    const pending = startVideos.filter(
+      (v): v is HTMLVideoElement => !!v && v.readyState < 2,
+    );
+
+    if (!pending.length) {
+      show();
+      return;
+    }
+
+    let left = pending.length;
+    const one = () => {
+      left -= 1;
+      if (left <= 0) show();
+    };
+
+    pending.forEach((v) => {
+      v.addEventListener("loadeddata", one, { once: true });
+      v.addEventListener("error", one, { once: true });
+    });
+
+    window.setTimeout(show, REVEAL_TIMEOUT);
+  }
+
+  const startReels = () =>
+    Array.from(document.querySelectorAll<HTMLElement>(".carousel-viewport")).map(initReel);
+
+  revealRails(startReels());
 
   document.addEventListener("astro:after-swap", () => {
-    document.querySelectorAll<HTMLElement>(".carousel-viewport").forEach(initReel);
+    revealRails(startReels());
   });
 </script>
