@@ -1,10 +1,10 @@
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { remakeDescription } from "./remake.js";
+import { MAX_UPLOADS, pickLatestEpisode } from "./pickEpisode.js";
 
 const EPISODES_DIR = new URL("../src/lib/episodes/", import.meta.url);
 const EPISODES_JS = new URL("./episodes.js", import.meta.url);
 const WATCH_URL = "https://www.youtube.com/watch?v=";
-const TITLE_RE = /KNC\s+(\d+)x(\d+)/;
 const API_KEY = process.env.YOUTUBE_API_KEY;
 
 if (!API_KEY) {
@@ -31,16 +31,19 @@ async function getUploadsPlaylistId() {
   return uploadsId;
 }
 
-async function getLatestVideo() {
+async function getRecentUploads(max) {
   const uploadsId = await getUploadsPlaylistId();
   const data = await api("playlistItems", {
     part: "snippet",
     playlistId: uploadsId,
-    maxResults: "1",
+    maxResults: String(max),
   });
-  const item = data.items?.[0];
-  if (!item) throw new Error("No se encontraron videos en el canal");
-  return { id: item.snippet.resourceId.videoId, title: item.snippet.title };
+  const items = data.items ?? [];
+  if (!items.length) throw new Error("No se encontraron videos en el canal");
+  return items.map((item) => ({
+    id: item.snippet.resourceId.videoId,
+    title: item.snippet.title,
+  }));
 }
 
 async function getVideoMeta(id) {
@@ -61,12 +64,6 @@ async function episodeExists(id) {
     if (data.id === id) return true;
   }
   return false;
-}
-
-function parseTitle(title) {
-  const match = title.match(TITLE_RE);
-  if (!match) return null;
-  return { season: Number(match[1]), episode: Number(match[2]) };
 }
 
 function seasonEpisodeKey(season, episode) {
@@ -109,22 +106,29 @@ function bestThumbnail(thumbnails) {
 }
 
 async function main() {
-  console.log("Buscando último video del canal...");
-  const latest = await getLatestVideo();
-  console.log(`Último video: "${latest.title}" (id: ${latest.id})`);
+  console.log(`Buscando el último episodio entre los ${MAX_UPLOADS} uploads más recientes...`);
+  const uploads = await getRecentUploads(MAX_UPLOADS);
+  const { match: latest, skipped } = pickLatestEpisode(uploads);
+
+  for (const title of skipped) {
+    console.log(`Omitido (no es episodio): "${title}"`);
+  }
+
+  if (!latest) {
+    console.error(
+      `Error: ninguno de los últimos ${uploads.length} uploads anuncia temporada y episodio (formato "KNC 4x46" o "... | 4x46"). No se puede determinar número de episodio.`,
+    );
+    process.exit(1);
+  }
+
+  console.log(`Último episodio publicado: "${latest.title}" (id: ${latest.id})`);
 
   if (await episodeExists(latest.id)) {
     console.log("Episodio ya scrapeado. Sin cambios.");
     process.exit(0);
   }
 
-  const parsed = parseTitle(latest.title);
-  if (!parsed) {
-    console.error(`Error: el título "${latest.title}" no coincide con el patrón KNC SxE. No se puede determinar número de episodio.`);
-    process.exit(1);
-  }
-
-  const { season, episode } = parsed;
+  const { season, episode } = latest;
   console.log(`Detectado: Temporada ${season}, Episodio ${episode}`);
 
   const existing = await getExistingEpisodeData(season, episode);
