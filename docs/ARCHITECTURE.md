@@ -37,11 +37,11 @@
 
 ## Landing "Colabora" (/contacto) — H13
 
-- Página en 5 secciones tras el feedback del usuario (23/09/2026): **Hero** (TU MARCA TAMBIÉN TIENE SITIO AQUÍ, **centrado en columna única con padding amplio** — texto arriba, `public/foto-colabora.png` abajo con `max-w-3xl`), **Nuestros números** (4 plataformas en una línea, tipografía Boldonse, cifras `lg:text-6xl`), **Nuestra audiencia**, **Colaboraciones** (`JUNTOS` y el final de la frase en acento) y **CTA final** (botón CONTACTAR → `mailto:hola@kncelados.com`, total `+1,2M SEGUIDORES` en una línea y mismo tamaño).
+- Página en 5 secciones tras el feedback del usuario (23/09/2026): **Hero** (TU MARCA TAMBIÉN TIENE SITIO AQUÍ, **centrado en columna única con padding amplio** — texto arriba, `public/foto-colabora.webp` abajo con `max-w-3xl`), **Nuestros números** (4 plataformas en una línea, tipografía Boldonse, cifras `lg:text-6xl`), **Nuestra audiencia**, **Colaboraciones** (`JUNTOS` y el final de la frase en acento) y **CTA final** (botón CONTACTAR → `mailto:hola@kncelados.com`, total `+1,2M SEGUIDORES` en una línea y mismo tamaño).
 - Los datos viven en `src/lib/commercial.ts`: `platformFollowers` (IG 459K, TikTok 502K, YT 152K, FB 123K — cifras actuales aportadas por el equipo, sept. 2026), `totalFollowers` (suma calculada → +1,2M), `spotifyMetric` (35K escuchas/mes, dinámica, NO suma al total), `audienceFacts` (4 hechos con flag `confirmed`), `collabConcepts` y `collabPhilosophyLead`/`collabPhilosophyAccent`. Nada de cifras hardcodeadas: si cambia `platformFollowers`, el total se recalcula solo.
 - Iconos de red en `src/lib/assets/`: Instagram, Tiktok, Youtube, **Facebook (nuevo H13)**, Spotify.
 - El formulario y `¿HABLAMOS?` se eliminaron de la página por decisión del usuario: el contacto es un botón mailto. El endpoint `POST /api/contact` (Resend, H9) se conserva en el repo **sin uso** en `/contacto`.
-- La foto de grupo `public/foto-colabora.png` (1724×912) sustituyó al antiguo collage de 6 retratos.
+- La foto de grupo `public/foto-colabora.webp` (1724×912) sustituyó al antiguo collage de 6 retratos.
 
 ## KnCine Awards —Películas de la home
 
@@ -115,6 +115,11 @@
 | 2026-09-23 | Números de plataforma en "Nuestros números" un punto más pequeños: `text-2xl lg:text-7xl` → `lg:text-6xl`; bloque total en una sola línea `+1,2M SEGUIDORES` con el mismo tamaño (`text-4xl lg:text-6xl`, SEGUIDORES en acento) | Feedback ronda 2 del usuario: números "un poco más pequeños" y total "en una línea, mismo tamaño" |
 | 2026-09-23 | Resend para el Knsultorio: verificar el **subdominio `mail.kncelados.com`** (no tocar el SPF del dominio raíz); from = `Kncelados <hola@mail.kncelados.com>` | Decisión del usuario (vía Telegram): prefiere no tocar el SPF de `kncelados.com` que ya incluye IONOS |
 | 2026-09-23 | `RESEND_API_KEY` cargada en `.env` local (gitignored) y key probada vía directa a Resend (HTTP 200, envío a `kncelados@gmail.com`) | Configurar el envío real del formulario del Knsultorio; sin dominio verificado Resend limita el envío al email de la cuenta |
+| 2026-12-01 | Scraper de episodios: barre los **10 últimos uploads** y acepta `KNC 4x46` y el formato real `... | 4x46`; `latest.js` acepta además un `video_id` (argumento o `VIDEO_ID`) e input `video_id` en el `workflow_dispatch` | Los runs del 17 nov y 1 dic salían en rojo porque el último upload era un short/clip; 4x46 se recuperó con backfill explícito |
+| 2026-12-01 | Carriles del hero (`#hero-rails`) esperan a que el vídeo central tenga fotograma y aparecen con fade de 0,8 s, con timeout de 3 s como red de seguridad | Antes se veían las píldoras de visitas flotando sin vídeo |
+| 2026-12-01 | `foto-colabora` y `libro-mystery` pasan a WebP (−93 % y −89 %); borrados `public/intro.webm` (2,06 MB) y `public/libro Mockup2.png` (1,80 MB) por no tener ninguna referencia | Peso de primera visita |
+| 2026-12-01 | El fondo global `bg_texture.mp4` pasa a `preload="none"` en `Layout.astro` | Evita descargar 697 KB antes de tiempo en las 17 páginas |
+| 2026-12-01 | 12 páginas estáticas con `prerender = true`; quedan fuera las 4 rutas dinámicas (`podcast/[slug]`, `player/[id]`, `link/[slug]`, `mystery/[slug]`), las 2 API y **`/tienda`** | TTFB y caché de CDN sin cambiar el `output: "server"`. `/tienda` no se prerenderiza a propósito: es un `Astro.redirect` al Shopify y prerenderizarla lo convertiría en un HTML 200 con `<meta refresh>` de 2 s en un enlace de la nav principal |
 
 ## Estado del upgrade
 
@@ -126,5 +131,5 @@
 - [x] Home rediseñada portada al proyecto actualizado (H4)
 - [x] Repo migrado a `https://github.com/kncelados/kncelados-web` (H5)
 - [x] Deploy de prueba en Vercel (preview) validado contra checklist de URLs
-- [x] Redirects/robots/sitemap replicados en `vercel.json`
+- [x] Redirects/robots/sitemap: **no existe `vercel.json`** (decisión 2026-08-10); `public/robots.txt` versionado en el repo, sitemap generado por `@astrojs/sitemap` y los redirects www↔apex resueltos por DNS
 - [x] Corte de DNS realizado (nameservers IONOS → Vercel, H7) + email restaurado (MX/SPF/autodiscover) + `tienda` y `google-site-verification` recreados
