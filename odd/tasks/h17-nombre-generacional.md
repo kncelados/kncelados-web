@@ -114,3 +114,7 @@ L28 (evidencia): `astro check` 0 errores y 0 avisos; build exit 0; los tres gene
 
 L29 (deuda declarada): el mockup renombra la navegación («EL PODCAST», «LA COMUNIDAD», «LA TIENDA», «LA HERRAMIENTA») y añade iconos de trazo; no se ha tocado el menú, que sigue con las etiquetas aprobadas en F1.2. Cada consulta descarga hasta 11 cohortes (~300 KB gzip) después de mostrar el resultado; si molesta, se puede limitar a las décadas necesarias.
 
+L30 (usuario): «genial, comitea y push»
+
+L31 (evidencia, producción): push `a3116af..aaf5a8b` a `github.com/kncelados/kncelados-web`; Vercel desplegó y `https://www.kncelados.com/tu-nombre/` responde 200 con el título correcto, `data/nombres/meta.json` 200 y el enlace `href="/tu-nombre"` presente en la home servida. H17 marcado como hecho en `docs/ROADMAP.md`.
+

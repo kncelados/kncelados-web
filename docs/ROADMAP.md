@@ -46,7 +46,7 @@
 | | └ Revisión móvil resto: `KncineAwarads` padding interno `px-11 sm:px-16`→`px-6 lg:px-12`; `Knsultorio` texto `text-4xl`→`text-3xl sm:text-4xl` + `px-6 pb-10`; `Hero` logo `92vw`→`85vw` + claim `text-3xl`→`text-2xl sm:text-3xl` + `gap-8`→`gap-6` | hecho | — | — | Kncine·Knsultorio·Hero no desbordan ni rozan bordes en pantallas estrechas |
 | H15 | Añadir *Infiltrados* (*The Departed*) a KnCine Awards con el póster aportado por el usuario | hecho | H14 | bajo | La película aparece en el carrusel de la home usando `public/infiltrados.png`; `astro check` y `bun run build` pasan |
 | H16 | Hacer clicables todos los carteles de KnCine Awards con búsqueda oficial de IMDb | hecho | H15 | bajo | Los 9 carteles abren `https://www.imdb.com/find/?q=<título>` en una pestaña nueva; `astro check` y `bun run build` pasan |
-| H17 | Página `/tu-nombre`: equivalencia de puestos de nombre entre generaciones con datos del INE | en progreso | — | bajo | `astro check` 0 errores + build completo + `/tu-nombre/` 200 con datos en `public/data/nombres` (25 JSON) y lógica en `src/lib/nombres.ts`. Feature doc: `odd/tasks/h14-nombre-generacional.md` |
+| H17 | Página `/tu-nombre`: equivalencia de puestos de nombre entre generaciones con datos del INE | hecho | — | bajo | Publicado en `www.kncelados.com/tu-nombre/` (200, título correcto, datos y enlace del menú en producción tras push `aaf5a8b`). Feature doc: `odd/tasks/h17-nombre-generacional.md` |
 
 > **Nota futura:** próximas iteraciones requerirán Supabase y Resend para nuevas
 > secciones y páginas. Fuera de alcance del roadmap actual — queda como constancia.
