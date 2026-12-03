@@ -249,7 +249,27 @@ import { ArrowRight } from "@lucide/astro";
         )
       : "";
 
-    out.innerHTML = `<div class="flex flex-col gap-5">${bloque1}${graficaPeso}
+    const badge = (fiabilidad: string) => {
+      const tono =
+        {
+          alta: "bg-knc-600 text-dark-50",
+          media: "bg-knc-600/20 text-knc-200",
+          "media-baja": "bg-white/10 text-dark-50/80",
+          baja: "bg-white/5 text-dark-50/70",
+          "muy baja": "border border-dark-50/20 text-dark-50/60",
+        }[fiabilidad] ?? "bg-white/5 text-dark-50/70";
+      return `<span class="inline-flex rounded-full px-3 py-0.5 font-sans text-[10px] uppercase tracking-widest ${tono}">fiabilidad ${esc(fiabilidad)}</span>`;
+    };
+
+    /* Nombre grande del resultado, en Boldonse: es la respuesta. */
+    const titular = `
+      <div class="flex flex-col items-center gap-1 text-center">
+        <p class="font-sans text-xs uppercase tracking-widest text-dark-50/45">Tu nombre hoy sería</p>
+        <p class="font-title text-5xl leading-tight uppercase break-words text-knc-500 lg:text-8xl">${esc(cap(cur?.name ?? "—"))}</p>
+        ${badge(data.fiabilidad)}
+      </div>`;
+
+    out.innerHTML = `<div class="flex flex-col gap-6">${titular}${bloque1}${graficaPeso}
       <div id="radiografia" class="flex flex-col gap-5">
         ${tarjeta(`<p class="font-sans text-xs text-dark-50/40">Cargando la historia del nombre…</p>`)}
       </div>
