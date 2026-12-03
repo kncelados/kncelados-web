@@ -225,7 +225,7 @@ import { ArrowRight } from "@lucide/astro";
         ${columnaRanking({
           titulo: "Tu nombre hoy",
           icono: "estrella",
-          chip: cur ? `Año: ${cur.year ?? anioHoy}` : "Sin equivalente",
+          chip: cur ? (cur.tier === "annual" ? `Año: ${cur.year ?? anioHoy}` : "Ref: cohorte 2020-24") : "Sin equivalente",
           nombre: cur ? cap(cur.name) : "—",
           puesto: cur ? String(cur.rank) : "—",
           personas: cur?.count ? num(cur.count) : "",
@@ -241,9 +241,11 @@ import { ArrowRight } from "@lucide/astro";
       ? tarjeta(
           `${rotulo("Peso por cada 1.000 nacimientos", "grafico")}
            <div class="mt-4 flex flex-col gap-4">
-             ${barrasComparacion({ entonces: hist.permil ?? null, hoy: cur?.permil ?? null, diferenciaAbsoluta: null, diferenciaPorcentual: null })}
-           </div>
-           <p class="mt-3 font-sans text-[10px] uppercase tracking-widest text-dark-50/30">Arriba ${esc(cap(nombre))} en ${esc(String(data.consulta.anio))} · abajo ${esc(cur ? cap(cur.name) : "—")} hoy</p>`,
+             ${barrasComparacion(
+               { entonces: hist.permil ?? null, hoy: cur?.permil ?? null, diferenciaAbsoluta: null, diferenciaPorcentual: null },
+               [`${cap(nombre)} en ${data.consulta.anio}`, cur ? `${cap(cur.name)} hoy` : "Hoy"],
+             )}
+           </div>`,
         )
       : "";
 
@@ -345,11 +347,11 @@ import { ArrowRight } from "@lucide/astro";
          </div>
        </div>
        <div class="mt-5 border-t border-dark-50/10 pt-4">
-         ${rotulo("Vecinos de tu generación", "usuarios")}
+         ${rotulo(cur ? `Vecinos de ${cap(cur.name)} hoy` : "Vecinos", "usuarios")}
          <ul class="mt-2 flex flex-col">
-           ${(data.contexto.historico.antes ?? []).slice(-2).map((f: any[]) => filaRanking(f)).join("")}
-           ${filaRanking([String(hist.rank), nombre, hist.count ?? null], true)}
-           ${(data.contexto.historico.despues ?? []).slice(0, 2).map((f: any[]) => filaRanking(f)).join("")}
+           ${(data.contexto.actual.antes ?? []).slice(-2).map((f: any[]) => filaRanking(f)).join("")}
+           ${filaRanking([String(cur?.rank ?? hist.rank), cur ? cur.name : nombre, (cur?.count ?? hist.count) ?? null], true)}
+           ${(data.contexto.actual.despues ?? []).slice(0, 2).map((f: any[]) => filaRanking(f)).join("")}
          </ul>
        </div>`,
     );
@@ -381,9 +383,9 @@ import { ArrowRight } from "@lucide/astro";
             : "Falta el dato de hoy para compararlo.",
         )}
         ${curiosidad(
-          "Tu equivalente compite con",
+          "Tu equivalente compite desde",
           "estrella",
-          cur ? `${cur.rank}º` : "—",
+          cur ? `puesto ${cur.rank}` : "—",
           cur
             ? `${cap(cur.name)} ${cur.tier === "annual" ? `entra en el top 100 de ${cur.year}` : "está en la cohorte 2020-2024, fuera del top 100"}.`
             : "No hay equivalente publicado.",
@@ -392,7 +394,7 @@ import { ArrowRight } from "@lucide/astro";
           "El peso de tu nombre",
           "grafico",
           hist.permil ? `${porMil(hist.permil)} por mil` : "—",
-          anioEtiqueta,
+          `Frecuencia de ${cap(nombre)} en su generación.`,
         )}
         ${curiosidad(
           "Cambio de generación",

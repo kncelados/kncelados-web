@@ -4,8 +4,16 @@ const ROJO = "var(--color-knc-600)";
 const ROJO_CLARO = "var(--color-knc-400)";
 const GRIS = "var(--color-dark-300)";
 const GRIS_APAGADO = "var(--color-dark-600)";
+/** Los dos últimos valores de una paleta de 4: las bandas grandes van en gris, no en azul. */
+const GRIS_CLARO = "var(--color-dark-400)";
+const GRIS_OSCURO = "var(--color-dark-700)";
 
 const mil = (n: number) => n.toFixed(2).replace(".", ",");
+
+const esc = (s: unknown) =>
+  String(s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
+  );
 
 const etiquetaDecada = (decada: number) => `${String(decada).slice(2)}s`;
 
@@ -85,7 +93,7 @@ export function anilloBandas(bandas: Banda[], centro: string, pie: string): stri
   const radio = 82;
   const grosor = 26;
   const circunferencia = 2 * Math.PI * radio;
-  const colores = [ROJO, ROJO_CLARO, GRIS, GRIS_APAGADO];
+  const colores = [ROJO, ROJO_CLARO, GRIS_CLARO, GRIS_OSCURO];
 
   let acumulado = 0;
   const arcos = bandas
@@ -110,9 +118,10 @@ export function anilloBandas(bandas: Banda[], centro: string, pie: string): stri
 }
 
 /** Dos barras horizontales comparando el peso por mil. */
-export function barrasComparacion(comparacion: Comparacion): string {
+export function barrasComparacion(comparacion: Comparacion, etiquetas?: string[]): string {
   const valores = [comparacion.entonces ?? 0, comparacion.hoy ?? 0];
   const maximo = Math.max(...valores, 0.01);
+  const nombre = (i: number, defecto: string) => (etiquetas?.[i] ? esc(etiquetas[i]) : defecto);
   const barra = (etiqueta: string, valor: number | null, color: string) => {
     const ancho = valor == null ? 0 : Math.max(3, (valor / maximo) * 100);
     return `<div class="flex flex-col gap-1">
@@ -125,8 +134,8 @@ export function barrasComparacion(comparacion: Comparacion): string {
       </div>
     </div>`;
   };
-  return `${barra("Entonces", comparacion.entonces, ROJO)}
-    ${barra("Hoy", comparacion.hoy, ROJO_CLARO)}`;
+  return `${barra(nombre(0, "Entonces"), comparacion.entonces, ROJO)}
+    ${barra(nombre(1, "Hoy"), comparacion.hoy, ROJO_CLARO)}`;
 }
 
 /** Punto de la serie con dato, para leyendas y textos. */

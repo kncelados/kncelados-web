@@ -506,7 +506,8 @@ export async function loadApi(base = "/data"): Promise<Api> {
     return task
   }
 
-  // Precarga el año actual y su cohorte para que la primera consulta sea rápida.
-  await loadCohort(`${meta.years[1]}-M`).catch(() => undefined)
+  // Precarga la última cohorte real (la de 2020) para que la primera consulta sea rápida.
+  const ultimaCohorte = meta.cohortes[meta.cohortes.length - 1]
+  if (ultimaCohorte) await loadCohort(`${ultimaCohorte}-M`).catch(() => undefined)
   return createApi(store, loadCohort)
 }
