@@ -93,3 +93,18 @@ L22 (causa del fallo de la derecha): `src/lib/nombres.ts:412` devolvía `{ antes
 
 L23 (cambios): columnas convertidas en listas de ranking con el nombre propio destacado en el centro; se eliminan los rótulos «Entonces», «Nacimiento» y «Puesto» (queda solo el año como kicker); el modo estricto pasa a ser fijo y desaparece el toggle del formulario.
 
+L24 (usuario, verbatim, encargo de rediseño): brief «Rediseño UI/UX — TU NOMBRE HOY · Kncelados» con cuatro bloques (resultado principal, radiografía del nombre, curiosidades, metodología), estética Wrapped editorial sobre la identidad de Kncelados, y requisitos obligatorios: auditar antes de implementar, no inventar datos, no cambiar el algoritmo, la fiabilidad, las cohortes, el pipeline ni la arquitectura de cliente, todo en navegador con los JSON existentes.
+
+L25 (auditoría, evidencia con los JSON reales): EVOLUCIÓN sí — 11 cohortes por sexo con `[nombre, count, permil]`; Robert M: 1930 0,185 · 1980 **0,413** · 2020 0,197; Younes M: sin dato en 1920-1950 y **0,538** en 2020. DISTRIBUCIÓN sí — `annual[2025].M.total`=165615; top10 14,0 %, 11-50 25,3 %, 51-100 12,7 %, resto 48,0 %. COMPARACIÓN sí — 0,413 vs 0,538 = +30,3 %. ÉPOCA DORADA sí — Robert **1980**, no 1990. UNO DE CADA N sí — 1000/permil → Robert 1 de cada 2421. CLASIFICACIÓN sí, con umbrales propios.
+L26 (decisiones de honestidad): las cifras del mockup (12,8 %, +31,7 %, 1 de cada 370) son ficticias y no se copian; los vecinos del mockup no son las posiciones contiguas reales, se mantienen los del INE. Los huecos de la serie se muestran como ausencia de dato, sin interpolar.
+
+## Specs del rediseño (bloque nuevo)
+
+S7. Mantener sin cambios el resultado principal ya aprobado (dos listas de ranking, gráfica de peso por mil, fiabilidad, avisos) y seguir mostrando nombre, año, sexo, posición original, equivalente actual, su posición, dos vecinos por arriba y por abajo en cada ranking, y la fiabilidad. El nombre equivalente actual es el elemento visual más importante.
+
+S8. Radiografía con cuatro piezas, y **solo si los datos las sostienen**: serie por décadas con el pico marcado y la generación del usuario y la actual diferenciadas; anillo de distribución por bandas de puesto (top 10, 11-50, 51-100, resto) sobre el total de nacimientos del año; comparación de frecuencia entre el nombre original y el actual con diferencia absoluta y porcentual; época dorada con peso por mil y clasificación.
+
+S9. Clasificación solo con **≥ 4 décadas con dato** y estos umbrales, que se explican en metodología: emergente si el pico es la última década o la serie sube en los dos últimos puntos; en declive si el pico no está en las dos últimas décadas y el último valor es < 50 % del pico; generacional si pico/mínimo ≥ 1,8; clásico si aparece en ≥ 6 décadas con ratio < 1,8; en cualquier otro caso no se clasifica.
+
+S10. Curiosidades editoriales calculadas: cuántos compartían el nombre en su generación (1000/permil), década de mayor popularidad, si hoy es más o menos frecuente, vecinos del ranking y una comparación entre generaciones. Sin frases que sugieran datos que no existen.
+
