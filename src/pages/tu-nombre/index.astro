@@ -12,12 +12,11 @@ import { ArrowRight } from "@lucide/astro";
     id="formulario"
     class="flex min-h-[80vh] w-full flex-col items-center gap-8 px-6 pt-40 pb-24"
   >
-    <h1 class="text-center text-4xl leading-tight lg:text-7xl">
+    <h1 class="text-center text-3xl leading-tight lg:text-5xl">
       <span class="text-knc-600">[</span>Tu nombre hoy<span class="text-knc-600">]</span>
     </h1>
     <p class="max-w-2xl font-sans text-center text-lg text-dark-50/70 lg:text-xl">
-      Cuál sería tu nombre si nacieras hoy. Pon el tuyo y el año en que naciste:
-      te decimos qué nombre ocupa ahora el puesto que ocupaba el tuyo.
+      Pon tu nombre y el año en que naciste, y averigua cómo te llamarías hoy.
     </p>
 
     <form id="nombre-form" class="mt-4 flex w-full max-w-xl flex-col gap-4" novalidate>
@@ -207,7 +206,7 @@ import { ArrowRight } from "@lucide/astro";
       ? `<p class="font-sans text-xs text-dark-50/40">Fuente: ${data.fuentes
           .map(
             (f: any) =>
-              `<a class="text-knc-400 underline underline-offset-2" href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titulo)}</a>`,
+              `<a class="font-sans text-xs text-knc-400 underline underline-offset-2" href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titulo)}</a>`,
           )
           .join(" · ")}</p>`
       : "";
@@ -216,7 +215,7 @@ import { ArrowRight } from "@lucide/astro";
       <div class="flex flex-col gap-6">
         <div class="flex flex-col items-center gap-2 text-center">
           <p class="font-sans text-xs uppercase tracking-widest text-dark-50/50">Tu nombre hoy sería</p>
-          <p class="font-title text-4xl leading-tight uppercase text-knc-400 lg:text-6xl">${esc(cap(cur?.name ?? "—"))}</p>
+          <p class="font-title text-3xl leading-tight uppercase break-words text-knc-400 sm:text-4xl lg:text-6xl">${esc(cap(cur?.name ?? "—"))}</p>
           ${badge(data.fiabilidad)}
         </div>
 
