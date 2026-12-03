@@ -85,3 +85,11 @@ L18 (usuario, verbatim): «Me gustaba lo que salía antes, que salía informaci�
 
 L19 (qué se hizo): resultado en dos columnas (Entonces / Tu nombre hoy) con nombre, nacimiento y puesto; dos vecinos por arriba y dos por abajo en cada columna (el payload ya trae los 2 más cercanos, en orden ascendente); etiqueta de cohorte eliminada; gráfico de barras comparando el peso por mil entonces/hoy. Se mantiene la fiabilidad, la frase-resumen, los avisos y «Probar otro nombre». El nacimiento se muestra como año, sin inventar día ni mes; falta la decisión del usuario si quiere una fecha completa.
 
+L20 (usuario, verbatim): «Vale, en la columna de la izquierda no pongas por encima y por debajo, sino pon rover con el puesto 251 y luego que por arriba haya dos nombres más y por abajo dos nombres más con sus posiciones. Quítalo de entonces rover, nacimiento, puesto, quita eso, simplemente pon la lista y que ponga. En este caso, ¿vale? Que he puesto Robert, es el puesto 251, pues que salga el mío en el medio y por arriba, más pequeño, 250 Luis Carlos, 249 José Joaquín. Y por abajo, 252, Samir, 253, Manuel Ángel. Y lo mismo en la derecha, que no sé por qué aquí no salen los nuevos de 2025.»
+
+L21 (usuario, verbatim): «en el formulario quita lo de nombre exacto, que sea asi por defecto»
+
+L22 (causa del fallo de la derecha): `src/lib/nombres.ts:412` devolvía `{ antes: [], despues: [] }` cuando el puesto actual caía fuera del top 100 (tier cohorte), mientras `datos/logic.py:221` calcula vecinos siempre. Corregido: ahora usa `neighbours("cohort", current.decade ?? PROXY_DECADE, ...)`. Evidencia: `Robert 1988` derecha antes `[[249,"IZEI",482],[250,"VICENTE",478]]` después `[[252,"ARON",464],[253,"DANEL",461]]`, y la izquierda coincide con los nombres que dio el usuario.
+
+L23 (cambios): columnas convertidas en listas de ranking con el nombre propio destacado en el centro; se eliminan los rótulos «Entonces», «Nacimiento» y «Puesto» (queda solo el año como kicker); el modo estricto pasa a ser fijo y desaparece el toggle del formulario.
+

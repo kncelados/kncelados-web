@@ -68,19 +68,6 @@ import { ArrowRight } from "@lucide/astro";
         </div>
       </div>
 
-      <label class="mt-1 flex items-center gap-3 pl-4 font-sans text-sm text-dark-50/70">
-        <span class="relative inline-flex shrink-0">
-          <input id="estricto" name="estricto" type="checkbox" class="peer sr-only" />
-          <span
-            class="h-6 w-11 rounded-full bg-white/15 transition-colors duration-200 peer-checked:bg-knc-600 peer-focus-visible:ring-2 peer-focus-visible:ring-knc-400"
-          ></span>
-          <span
-            class="pointer-events-none absolute top-0.5 left-0.5 size-5 rounded-full bg-dark-50 transition-transform duration-200 peer-checked:translate-x-5"
-          ></span>
-        </span>
-        Solo nombre exacto
-      </label>
-
       <div class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p
           id="nombre-status"
@@ -145,42 +132,33 @@ import { ArrowRight } from "@lucide/astro";
 
   const num = (n: number) => n.toLocaleString("es-ES");
 
-  const fila = ([rank, name, count]: (number | string | null)[]) =>
-    `<li class="flex items-baseline justify-between gap-3 font-sans text-xs text-dark-50/55">
-      <span class="min-w-0 truncate"><span class="tabular-nums text-dark-50/35">${esc(rank)}</span> ${esc(cap(String(name ?? "")))}</span>
-      <span class="shrink-0 font-sans text-[10px] tabular-nums text-dark-50/30">${count == null ? "" : num(Number(count))}</span>
+  const filaRanking = (row: (number | string | null)[]) => {
+    const [rank, name, count] = row;
+    return `<li class="flex items-baseline justify-between gap-3 px-3 py-1">
+      <span class="min-w-0 truncate font-sans text-xs text-dark-50/45"><span class="tabular-nums text-dark-50/25">${esc(rank)}</span> ${esc(cap(String(name ?? "")))}</span>
+      <span class="shrink-0 font-sans text-[10px] tabular-nums text-dark-50/25">${count == null ? "" : num(Number(count))}</span>
     </li>`;
-
-  const vecinos = (titulo: string, rows: (number | string | null)[][]) =>
-    rows.length
-      ? `<div class="mt-2">
-          <p class="font-sans text-[10px] uppercase tracking-widest text-dark-50/30">${esc(titulo)}</p>
-          <ul class="mt-1 flex flex-col gap-0.5">${rows.map(fila).join("")}</ul>
-        </div>`
-      : "";
+  };
 
   const columna = (opciones: {
-    titulo: string;
+    kicker: string;
     nombre: string;
-    anio: string;
     puesto: string;
-    destacado?: boolean;
+    personas: string;
     antes: (number | string | null)[][];
     despues: (number | string | null)[][];
+    destacado?: boolean;
   }) => `
-    <div class="flex flex-col rounded-2xl border ${opciones.destacado ? "border-knc-600/40 bg-knc-600/[0.07]" : "border-dark-50/10 bg-dark-50/5"} p-5">
-      <p class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">${esc(opciones.titulo)}</p>
-      <p class="mt-1 font-title ${opciones.destacado ? "text-2xl lg:text-4xl" : "text-xl lg:text-2xl"} leading-tight uppercase break-words">${esc(opciones.nombre)}</p>
-      <div class="mt-3 flex items-baseline justify-between gap-3 border-b border-dark-50/10 py-1">
-        <span class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">Nacimiento</span>
-        <span class="font-sans text-sm tabular-nums">${esc(opciones.anio)}</span>
-      </div>
-      <div class="flex items-baseline justify-between gap-3 border-b border-dark-50/10 py-1">
-        <span class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">Puesto</span>
-        <span class="font-sans text-sm tabular-nums">${esc(opciones.puesto)}</span>
-      </div>
-      ${vecinos("Por encima", opciones.antes)}
-      ${vecinos("Por debajo", opciones.despues)}
+    <div class="flex flex-col rounded-2xl border ${opciones.destacado ? "border-knc-600/40 bg-knc-600/[0.07]" : "border-dark-50/10 bg-dark-50/5"} p-4">
+      <p class="text-center font-sans text-[10px] uppercase tracking-widest text-dark-50/35">${esc(opciones.kicker)}</p>
+      <ul class="mt-2 flex flex-col">
+        ${opciones.antes.map(filaRanking).join("")}
+        <li class="my-1 flex items-baseline justify-between gap-3 rounded-xl bg-knc-600/15 px-3 py-2">
+          <span class="min-w-0 truncate font-title ${opciones.destacado ? "text-xl text-knc-400 lg:text-3xl" : "text-lg lg:text-xl"} uppercase"><span class="mr-1 tabular-nums text-knc-600/80">${esc(opciones.puesto)}</span>${esc(opciones.nombre)}</span>
+          <span class="shrink-0 font-sans text-[10px] tabular-nums text-dark-50/40">${esc(opciones.personas)}</span>
+        </li>
+        ${opciones.despues.map(filaRanking).join("")}
+      </ul>
     </div>`;
 
   const barra = (etiqueta: string, valor: number, maximo: number) =>
@@ -198,13 +176,11 @@ import { ArrowRight } from "@lucide/astro";
     const cur = data.actual;
     const hist = data.historico;
     const nombre = data.consulta.nombre_ine;
+    const anioHoy = data.ranking_actual?.anio ?? 2025;
 
     const veredicto = cur
       ? `${nombre} estaba en el puesto ${hist.rank}; hoy ese mismo puesto lo ocupa ${cap(cur.name)}.`
       : "No hay un puesto equivalente publicado para este nombre.";
-
-    const antes = (rows: any[]) => (rows ?? []).slice(-2);
-    const despues = (rows: any[]) => (rows ?? []).slice(0, 2);
 
     const pesos = [hist.permil, cur?.permil].filter((v: number | null) => v != null) as number[];
     const grafico = pesos.length
@@ -225,21 +201,21 @@ import { ArrowRight } from "@lucide/astro";
       <div class="flex flex-col gap-5">
         <div class="grid gap-4 sm:grid-cols-2">
           ${columna({
-            titulo: "Entonces",
+            kicker: String(data.consulta.anio),
             nombre: cap(nombre),
-            anio: String(data.consulta.anio),
             puesto: String(hist.rank),
-            antes: antes(data.contexto.historico.antes),
-            despues: despues(data.contexto.historico.despues),
+            personas: hist.count ? num(hist.count) : "",
+            antes: (data.contexto.historico.antes ?? []).slice(-2),
+            despues: (data.contexto.historico.despues ?? []).slice(0, 2),
           })}
           ${columna({
-            titulo: "Tu nombre hoy",
+            kicker: String(anioHoy),
             nombre: cur ? cap(cur.name) : "—",
-            anio: cur?.year ? String(cur.year) : "—",
             puesto: cur ? String(cur.rank) : "—",
+            personas: cur?.count ? num(cur.count) : "",
+            antes: (data.contexto.actual.antes ?? []).slice(-2),
+            despues: (data.contexto.actual.despues ?? []).slice(0, 2),
             destacado: true,
-            antes: antes(data.contexto.actual.antes),
-            despues: despues(data.contexto.actual.despues),
           })}
         </div>
 
@@ -291,7 +267,7 @@ import { ArrowRight } from "@lucide/astro";
           nombre: String(fd.get("nombre") ?? ""),
           anio: String(fd.get("anio") ?? ""),
           sexo: String(fd.get("sexo") ?? "hombre"),
-          estricto: fd.get("estricto") ? "1" : "",
+          estricto: "1",
         }),
         esperar(600),
       ]);

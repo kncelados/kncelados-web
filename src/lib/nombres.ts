@@ -412,7 +412,9 @@ export function createApi(store: Store, loadCohort?: (key: string) => Promise<vo
     const ctxActual =
       current?.tier === "annual"
         ? neighbours("annual", latest, sex, current.rank)
-        : { antes: [], despues: [] }
+        : current
+          ? neighbours("cohort", current.decade ?? PROXY_DECADE, sex, current.rank)
+          : { antes: [], despues: [] }
 
     const avisos: string[] = []
     if (hist.tier === "annual" && hist.rank >= 95) {
