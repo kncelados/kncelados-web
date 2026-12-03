@@ -37,3 +37,6 @@ gh_auth_login.txt
 gh_auth_login_*.txt
 telegram_ask_result*.txt
 telegram_ask_result_*.txt
+
+# pipeline de datos del INE: la base y la caché se regeneran con datos/fetch.py
+datos/data/
