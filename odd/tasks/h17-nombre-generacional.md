@@ -108,3 +108,9 @@ S9. Clasificación solo con **≥ 4 décadas con dato** y estos umbrales, que se
 
 S10. Curiosidades editoriales calculadas: cuántos compartían el nombre en su generación (1000/permil), década de mayor popularidad, si hoy es más o menos frecuente, vecinos del ranking y una comparación entre generaciones. Sin frases que sugieran datos que no existen.
 
+L27 (implementación del rediseño): `src/lib/radiografia.ts` + 14 tests (cálculo puro, sin DOM); `src/lib/graficos.ts` (línea con huecos reales, anillo de bandas, barras de comparación, SVG sin dependencias); `src/pages/tu-nombre/index.astro` reescrita con los cuatro bloques: resultado en dos columnas con el equivalente destacado, gráfica de peso por mil, historia (evolución + distribución), cifras y vecinos, seis curiosidades y metodología con avisos.
+
+L28 (evidencia): `astro check` 0 errores y 0 avisos; build exit 0; los tres generadores de gráficos se ejecutaron contra datos reales sin `NaN` ni `undefined` (línea 3.695 caracteres, 17 puntos, 2 trazos por el hueco de 1920; anillo 5 círculos; barras correctas).
+
+L29 (deuda declarada): el mockup renombra la navegación («EL PODCAST», «LA COMUNIDAD», «LA TIENDA», «LA HERRAMIENTA») y añade iconos de trazo; no se ha tocado el menú, que sigue con las etiquetas aprobadas en F1.2. Cada consulta descarga hasta 11 cohortes (~300 KB gzip) después de mostrar el resultado; si molesta, se puede limitar a las décadas necesarias.
+

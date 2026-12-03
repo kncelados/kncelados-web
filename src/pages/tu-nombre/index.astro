@@ -10,16 +10,16 @@ import { ArrowRight } from "@lucide/astro";
 >
   <section
     id="formulario"
-    class="flex min-h-[80vh] w-full flex-col items-center gap-8 px-6 pt-40 pb-24"
+    class="flex min-h-[80vh] w-full flex-col items-center gap-8 px-4 pt-36 pb-24 lg:px-6"
   >
     <h1 class="text-center text-3xl leading-tight lg:text-5xl">
       <span class="text-knc-600">[</span>Tu nombre hoy<span class="text-knc-600">]</span>
     </h1>
-    <p class="max-w-2xl font-sans text-center text-lg text-dark-50/70 lg:text-xl">
+    <p class="max-w-2xl font-sans text-center text-base text-dark-50/70 lg:text-lg">
       Pon tu nombre y el año en que naciste, y averigua cómo te llamarías hoy.
     </p>
 
-    <form id="nombre-form" class="mt-4 flex w-full max-w-xl flex-col gap-4" novalidate>
+    <form id="nombre-form" class="mt-2 flex w-full max-w-xl flex-col gap-4" novalidate>
       <div class="flex flex-col gap-2">
         <label for="nombre" class="pl-4 font-sans text-xs uppercase tracking-widest text-dark-50/60">
           Tu nombre
@@ -69,11 +69,7 @@ import { ArrowRight } from "@lucide/astro";
       </div>
 
       <div class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p
-          id="nombre-status"
-          class="w-full font-sans text-sm text-dark-50/60 sm:order-1"
-          role="status"
-        ></p>
+        <p id="nombre-status" class="w-full font-sans text-sm text-dark-50/60 sm:order-1" role="status"></p>
         <button
           type="submit"
           id="nombre-submit"
@@ -93,13 +89,14 @@ import { ArrowRight } from "@lucide/astro";
       <span class="font-sans text-sm uppercase tracking-widest text-dark-50/60">Calculando…</span>
     </div>
 
-    <div id="nombre-resultado" class="w-full max-w-3xl" aria-live="polite"></div>
-
+    <div id="nombre-resultado" class="w-full max-w-5xl" aria-live="polite"></div>
   </section>
 </Layout>
 
 <script>
   import { loadApi } from "@/lib/nombres";
+  import { calcularRadiografia } from "@/lib/radiografia";
+  import { anilloBandas, barrasComparacion, lineaEvolucion } from "@/lib/graficos";
 
   const form = document.querySelector<HTMLFormElement>("#nombre-form");
   const status = document.querySelector<HTMLParagraphElement>("#nombre-status");
@@ -116,32 +113,50 @@ import { ArrowRight } from "@lucide/astro";
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
     );
   const cap = (s: string) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : s);
+  const num = (n: number) => n.toLocaleString("es-ES");
+  const porMil = (n: number) => n.toFixed(2).replace(".", ",");
   const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  const badge = (fiabilidad: string) => {
-    const tono =
-      {
-        alta: "bg-knc-600 text-dark-50",
-        media: "bg-knc-600/20 text-knc-200",
-        "media-baja": "bg-white/10 text-dark-50/80",
-        baja: "bg-white/5 text-dark-50/70",
-        "muy baja": "border border-dark-50/20 text-dark-50/60",
-      }[fiabilidad] ?? "bg-white/5 text-dark-50/70";
-    return `<span class="inline-flex rounded-full px-3 py-0.5 font-sans text-[10px] uppercase tracking-widest ${tono}">fiabilidad ${esc(fiabilidad)}</span>`;
-  };
+  const icono = (nombre: keyof typeof ICONOS) =>
+    `<svg viewBox="0 0 24 24" class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[nombre]}</svg>`;
 
-  const num = (n: number) => n.toLocaleString("es-ES");
+  const ICONOS = {
+    calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/>',
+    estrella: '<path d="M12 3l2.6 5.6 6.1.8-4.5 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.3 9.4l6.1-.8z"/>',
+    grafico: '<path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    usuarios:
+      '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.6 20a5.4 5.4 0 0 1 5.4-4"/>',
+    corona: '<path d="M3 17l2-9 5 4 2-7 2 7 5-4 2 9z"/><path d="M3 17h18"/>',
+    idea: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.2 11.1V16h6.4v-1.9A6 6 0 0 0 12 3z"/>',
+  } as const;
 
-  const filaRanking = (row: (number | string | null)[]) => {
+  const tarjeta = (contenido: string, extra = "") =>
+    `<div class="rounded-2xl border border-dark-50/10 bg-dark-50/[0.04] p-5 ${extra}">${contenido}</div>`;
+
+  const rotulo = (texto: string, iconoNombre?: keyof typeof ICONOS) =>
+    `<p class="flex items-center gap-2 font-sans text-[11px] uppercase tracking-widest text-dark-50/45">${iconoNombre ? icono(iconoNombre) : ""}${esc(texto)}</p>`;
+
+  const filaRanking = (row: (number | string | null)[], propio = false) => {
     const [rank, name, count] = row;
+    if (propio) {
+      return `<li class="my-1 flex items-baseline justify-between gap-3 rounded-xl bg-knc-600/15 px-3 py-2">
+        <span class="min-w-0 truncate font-title text-xl leading-tight uppercase text-dark-50 lg:text-2xl">
+          <span class="mr-2 text-knc-500">${esc(rank)}</span>${esc(cap(String(name ?? "")))}
+        </span>
+        <span class="shrink-0 font-title text-sm tabular-nums text-knc-400">${count == null ? "" : num(Number(count))}</span>
+      </li>`;
+    }
     return `<li class="flex items-baseline justify-between gap-3 px-3 py-1">
       <span class="min-w-0 truncate font-sans text-xs text-dark-50/45"><span class="tabular-nums text-dark-50/25">${esc(rank)}</span> ${esc(cap(String(name ?? "")))}</span>
       <span class="shrink-0 font-sans text-[10px] tabular-nums text-dark-50/25">${count == null ? "" : num(Number(count))}</span>
     </li>`;
   };
 
-  const columna = (opciones: {
-    kicker: string;
+  const columnaRanking = (opciones: {
+    titulo: string;
+    icono: keyof typeof ICONOS;
+    chip: string;
     nombre: string;
     puesto: string;
     personas: string;
@@ -149,101 +164,267 @@ import { ArrowRight } from "@lucide/astro";
     despues: (number | string | null)[][];
     destacado?: boolean;
   }) => `
-    <div class="flex flex-col rounded-2xl border ${opciones.destacado ? "border-knc-600/40 bg-knc-600/[0.07]" : "border-dark-50/10 bg-dark-50/5"} p-4">
-      <p class="text-center font-sans text-[10px] uppercase tracking-widest text-dark-50/35">${esc(opciones.kicker)}</p>
-      <ul class="mt-2 flex flex-col">
-        ${opciones.antes.map(filaRanking).join("")}
-        <li class="my-1 flex items-baseline justify-between gap-3 rounded-xl bg-knc-600/15 px-3 py-2">
-          <span class="min-w-0 truncate font-title ${opciones.destacado ? "text-xl text-knc-400 lg:text-3xl" : "text-lg lg:text-xl"} uppercase"><span class="mr-1 tabular-nums text-knc-600/80">${esc(opciones.puesto)}</span>${esc(opciones.nombre)}</span>
-          <span class="shrink-0 font-sans text-[10px] tabular-nums text-dark-50/40">${esc(opciones.personas)}</span>
-        </li>
-        ${opciones.despues.map(filaRanking).join("")}
+    <div class="flex flex-col rounded-2xl border ${opciones.destacado ? "border-knc-600/45 bg-knc-600/[0.08]" : "border-dark-50/10 bg-dark-50/[0.04]"} p-5">
+      <div class="flex items-center justify-between gap-3">
+        <p class="flex items-center gap-2 font-title text-sm uppercase ${opciones.destacado ? "text-knc-400" : "text-dark-50/80"}">${icono(opciones.icono)}${esc(opciones.titulo)}</p>
+        <span class="shrink-0 rounded-full border border-dark-50/15 px-3 py-0.5 font-sans text-[10px] uppercase tracking-widest text-dark-50/50">${esc(opciones.chip)}</span>
+      </div>
+      <ul class="mt-3 flex flex-col">
+        ${opciones.antes.map((f) => filaRanking(f)).join("")}
+        ${filaRanking([opciones.puesto, opciones.nombre, opciones.personas || null], true)}
+        ${opciones.despues.map((f) => filaRanking(f)).join("")}
       </ul>
     </div>`;
 
-  const barra = (etiqueta: string, valor: number, maximo: number) =>
-    `<div class="flex flex-col gap-1">
-      <div class="flex items-baseline justify-between gap-2 font-sans text-[10px] uppercase tracking-widest text-dark-50/40">
-        <span>${esc(etiqueta)}</span>
-        <span class="tabular-nums">${valor.toFixed(2)} por mil</span>
-      </div>
-      <div class="h-2 w-full overflow-hidden rounded-full bg-white/10">
-        <div class="h-full rounded-full bg-knc-600" style="width:${Math.max(4, Math.round((valor / maximo) * 100))}%"></div>
-      </div>
+  const curiosidad = (titulo: string, iconoNombre: keyof typeof ICONOS, valor: string, pie: string) => `
+    <div class="flex flex-col gap-1 rounded-2xl border border-dark-50/10 bg-dark-50/[0.03] p-4">
+      <p class="flex items-center gap-2 font-sans text-[10px] uppercase tracking-widest text-dark-50/40">${icono(iconoNombre)}${esc(titulo)}</p>
+      <p class="font-title text-lg leading-tight uppercase text-dark-50">${esc(valor)}</p>
+      <p class="font-sans text-xs text-dark-50/50">${esc(pie)}</p>
     </div>`;
 
-  const render = (data: any) => {
+  const cargarCohortes = async (sexo: string, decadas: number[]) => {
+    const entradas = await Promise.all(
+      decadas.map(async (d) => {
+        try {
+          const r = await fetch(`/data/nombres/cohorte-${d}-${sexo}.json`, { cache: "force-cache" });
+          return [`${d}-${sexo}`, r.ok ? await r.json() : undefined] as const;
+        } catch {
+          return [`${d}-${sexo}`, undefined] as const;
+        }
+      }),
+    );
+    return Object.fromEntries(entradas);
+  };
+
+  const render = async (data: any) => {
     const cur = data.actual;
     const hist = data.historico;
     const nombre = data.consulta.nombre_ine;
     const anioHoy = data.ranking_actual?.anio ?? 2025;
+    const sexo = data.consulta.sexo;
 
-    const veredicto = cur
-      ? `${nombre} estaba en el puesto ${hist.rank}; hoy ese mismo puesto lo ocupa ${cap(cur.name)}.`
-      : "No hay un puesto equivalente publicado para este nombre.";
+    const anioEtiqueta =
+      hist.tier === "annual"
+        ? `Posición exacta del ranking anual de ${hist.year}`
+        : `Posición en la cohorte de ${hist.decade === 1920 ? "antes de 1930" : `${hist.decade}-${Math.min((hist.decade ?? 0) + 9, 2024)}`}`;
 
-    const pesos = [hist.permil, cur?.permil].filter((v: number | null) => v != null) as number[];
-    const grafico = pesos.length
-      ? `<div class="flex flex-col gap-3 rounded-2xl border border-dark-50/10 p-5">
-          <p class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">Peso del nombre por mil nacidos</p>
-          ${barra("Entonces", hist.permil ?? 0, Math.max(...pesos, 0.01))}
-          ${cur ? barra("Hoy", cur.permil ?? 0, Math.max(...pesos, 0.01)) : ""}
-        </div>`
-      : "";
-
-    const avisos = (data.avisos ?? []).length
-      ? `<ul class="flex list-inside list-disc flex-col gap-1 font-sans text-xs text-dark-50/45">${data.avisos
-          .map((a: string) => `<li>${esc(a)}</li>`)
-          .join("")}</ul>`
-      : "";
-
-    out.innerHTML = `
-      <div class="flex flex-col gap-5">
-        <div class="grid gap-4 sm:grid-cols-2">
-          ${columna({
-            kicker: String(data.consulta.anio),
-            nombre: cap(nombre),
-            puesto: String(hist.rank),
-            personas: hist.count ? num(hist.count) : "",
-            antes: (data.contexto.historico.antes ?? []).slice(-2),
-            despues: (data.contexto.historico.despues ?? []).slice(0, 2),
-          })}
-          ${columna({
-            kicker: String(anioHoy),
-            nombre: cur ? cap(cur.name) : "—",
-            puesto: cur ? String(cur.rank) : "—",
-            personas: cur?.count ? num(cur.count) : "",
-            antes: (data.contexto.actual.antes ?? []).slice(-2),
-            despues: (data.contexto.actual.despues ?? []).slice(0, 2),
-            destacado: true,
-          })}
-        </div>
-
-        ${grafico}
-
-        <div class="flex flex-wrap items-center gap-3">
-          ${badge(data.fiabilidad)}
-          <p class="font-sans text-xs text-dark-50/50">${esc(veredicto)}</p>
-        </div>
-
-        ${avisos}
-
-        <button
-          type="button"
-          id="otro-nombre"
-          class="w-fit rounded-full bg-knc-600 px-5 py-2 font-sans text-xs uppercase tracking-widest text-dark-50 transition-transform duration-300 hover:-rotate-2 hover:scale-105"
-        >
-          Probar otro nombre
-        </button>
+    /* ── Bloque 1: resultado principal ─────────────────────────────── */
+    const bloque1 = `
+      <div class="grid gap-4 lg:grid-cols-2">
+        ${columnaRanking({
+          titulo: "Tu generación",
+          icono: "calendario",
+          chip: `Año: ${data.consulta.anio}`,
+          nombre: cap(nombre),
+          puesto: String(hist.rank),
+          personas: hist.count ? num(hist.count) : "",
+          antes: (data.contexto.historico.antes ?? []).slice(-2),
+          despues: (data.contexto.historico.despues ?? []).slice(0, 2),
+        })}
+        ${columnaRanking({
+          titulo: "Tu nombre hoy",
+          icono: "estrella",
+          chip: cur ? `Año: ${cur.year ?? anioHoy}` : "Sin equivalente",
+          nombre: cur ? cap(cur.name) : "—",
+          puesto: cur ? String(cur.rank) : "—",
+          personas: cur?.count ? num(cur.count) : "",
+          antes: (data.contexto.actual.antes ?? []).slice(-2),
+          despues: (data.contexto.actual.despues ?? []).slice(0, 2),
+          destacado: true,
+        })}
       </div>`;
+
+    /* ── Gráfica original: peso por mil ─────────────────────────────── */
+    const pesos = [hist.permil, cur?.permil].filter((v: number | null) => v != null) as number[];
+    const graficaPeso = pesos.length
+      ? tarjeta(
+          `${rotulo("Peso por cada 1.000 nacimientos", "grafico")}
+           <div class="mt-4 flex flex-col gap-4">
+             ${barrasComparacion({ entonces: hist.permil ?? null, hoy: cur?.permil ?? null, diferenciaAbsoluta: null, diferenciaPorcentual: null })}
+           </div>
+           <p class="mt-3 font-sans text-[10px] uppercase tracking-widest text-dark-50/30">Arriba ${esc(cap(nombre))} en ${esc(String(data.consulta.anio))} · abajo ${esc(cur ? cap(cur.name) : "—")} hoy</p>`,
+        )
+      : "";
+
+    out.innerHTML = `<div class="flex flex-col gap-5">${bloque1}${graficaPeso}
+      <div id="radiografia" class="flex flex-col gap-5">
+        ${tarjeta(`<p class="font-sans text-xs text-dark-50/40">Cargando la historia del nombre…</p>`)}
+      </div>
+      <div id="metodologia"></div>
+      <button type="button" id="otro-nombre" class="w-fit rounded-full bg-knc-600 px-6 py-3 text-base uppercase text-dark-50 transition-transform duration-300 hover:-rotate-2 hover:scale-105">Probar otro nombre</button>
+    </div>`;
 
     out.querySelector<HTMLButtonElement>("#otro-nombre")?.addEventListener("click", () => {
       out.innerHTML = "";
       form.classList.remove("hidden");
       status.textContent = "";
       form.querySelector<HTMLInputElement>("#nombre")?.focus();
-      window.scrollTo({ top: form.getBoundingClientRect().top + window.scrollY - 160, behavior: "smooth" });
+      window.scrollTo({ top: form.getBoundingClientRect().top + window.scrollY - 140, behavior: "smooth" });
     });
+
+    /* ── Bloques 2, 3 y 4: dependen de las cohortes ─────────────────── */
+    const meta = (await api).meta;
+    const decadas = meta.cohortes.map(Number);
+    const [cohorts, annual] = await Promise.all([
+      cargarCohortes(sexo, decadas),
+      fetch("/data/nombres/annual.json", { cache: "force-cache" })
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({})),
+    ]);
+
+    const rad = calcularRadiografia({
+      historico: hist,
+      actual: cur,
+      sexo,
+      decadas,
+      cohorts,
+      annual,
+      anioActual: anioHoy,
+    });
+
+    const serieOriginal = rad.series[0];
+    const serieActual = rad.series[1];
+    const haySerie = serieOriginal.puntos.some((p) => p.permil != null);
+
+    const leyenda = `
+      <div class="mt-2 flex flex-wrap items-center gap-4 font-sans text-[10px] uppercase tracking-widest text-dark-50/50">
+        <span class="flex items-center gap-2"><span class="inline-block size-2 rounded-full bg-knc-600"></span>${esc(cap(nombre))}</span>
+        ${serieActual ? `<span class="flex items-center gap-2"><span class="inline-block size-2 rounded-full bg-knc-400"></span>${esc(cap(serieActual.nombre))}</span>` : ""}
+      </div>`;
+
+    const historia = tarjeta(
+      `${rotulo("La historia de tu nombre", "grafico")}
+       <div class="mt-4 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+         <div>
+           <p class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">Evolución de popularidad</p>
+           <p class="font-sans text-xs text-dark-50/50">Peso por cada 1.000 nacimientos, por década</p>
+           ${haySerie ? lineaEvolucion(rad.series) : `<p class="mt-6 font-sans text-sm text-dark-50/50">Sin serie histórica publicada para este nombre.</p>`}
+           ${haySerie ? leyenda : ""}
+           ${rad.pico ? `<p class="mt-3 font-sans text-xs text-dark-50/50">Máximo en la década de ${rad.pico.decada === 1920 ? "antes de 1930" : `${rad.pico.decada}`}: ${porMil(rad.pico.permil)} por mil.</p>` : ""}
+         </div>
+         <div>
+           <p class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">Distribución actual</p>
+           ${
+             rad.distribucion
+               ? `<div class="mt-2">${anilloBandas(rad.distribucion, cur ? porMil(cur.permil ?? 0) : "—", "por mil hoy")}</div>
+                  <ul class="mt-3 flex flex-col gap-1">
+                    ${rad.distribucion
+                      .map(
+                        (b, i) => `<li class="flex items-baseline justify-between gap-2 font-sans text-[11px] text-dark-50/60">
+                          <span class="flex items-center gap-2"><span class="inline-block size-2 rounded-full" style="background-color:${["var(--color-knc-600)", "var(--color-knc-400)", "var(--color-dark-300)", "var(--color-dark-600)"][i]}"></span>${esc(b.etiqueta)}</span>
+                          <span class="tabular-nums">${b.porcentaje.toFixed(1).replace(".", ",")}%</span>
+                        </li>`,
+                      )
+                      .join("")}
+                  </ul>
+                  <p class="mt-2 font-sans text-[10px] text-dark-50/35">Sobre los ${num(annual?.[String(anioHoy)]?.[sexo]?.total ?? 0)} nacimientos de ${anioHoy}.</p>`
+               : `<p class="mt-3 font-sans text-xs text-dark-50/50">No se puede calcular con los datos publicados de ${anioHoy}.</p>`
+           }
+         </div>
+       </div>`,
+    );
+
+    const diferencia = rad.comparacion?.diferenciaPorcentual ?? null;
+    const signo = diferencia == null ? "" : diferencia > 0 ? "+" : "";
+    const cifras = tarjeta(
+      `${rotulo("Tu nombre en cifras", "corona")}
+       <div class="mt-4 grid gap-4 sm:grid-cols-2">
+         <div>
+           <p class="font-title text-4xl leading-none text-knc-500 lg:text-5xl">${diferencia == null ? "—" : `${signo}${diferencia.toFixed(1).replace(".", ",")}%`}</p>
+           <p class="mt-2 font-sans text-xs text-dark-50/55">${
+             diferencia == null
+               ? "Sin equivalente publicado para comparar."
+               : `${cur ? cap(cur.name) : "El equivalente"} es ${diferencia >= 0 ? "más" : "menos"} frecuente hoy de lo que era ${cap(nombre)} en ${data.consulta.anio}.`
+           }</p>
+         </div>
+         <div>
+           <p class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">Década de oro</p>
+           <p class="font-title text-3xl leading-none text-knc-500 lg:text-4xl">${rad.pico ? (rad.pico.decada === 1920 ? "Antes de 1930" : `${rad.pico.decada}s`) : "—"}</p>
+           <p class="mt-2 font-sans text-xs text-dark-50/55">${rad.pico ? `${porMil(rad.pico.permil)} por mil nacimientos.` : "Sin datos suficientes."}</p>
+         </div>
+       </div>
+       <div class="mt-5 border-t border-dark-50/10 pt-4">
+         ${rotulo("Vecinos de tu generación", "usuarios")}
+         <ul class="mt-2 flex flex-col">
+           ${(data.contexto.historico.antes ?? []).slice(-2).map((f: any[]) => filaRanking(f)).join("")}
+           ${filaRanking([String(hist.rank), nombre, hist.count ?? null], true)}
+           ${(data.contexto.historico.despues ?? []).slice(0, 2).map((f: any[]) => filaRanking(f)).join("")}
+         </ul>
+       </div>`,
+    );
+
+    const curiosidades = `
+      <div class="grid gap-4 md:grid-cols-3">
+        ${curiosidad(
+          "¿Clásico o moderno?",
+          "idea",
+          rad.clasificacion ?? "Sin clasificar",
+          rad.clasificacion
+            ? { clásico: "Ha estado ahí toda la vida, generación tras generación.", generacional: "Nombre de una época muy concreta: explotó y se apagó.", emergente: "Está creciendo ahora mismo.", "en declive": "Tuvo su momento y hoy se oye menos." }[rad.clasificacion]
+            : "No hay décadas suficientes para clasificarlo con rigor.",
+        )}
+        ${curiosidad(
+          "¿Cuántos compartían tu nombre?",
+          "usuarios",
+          rad.unoDeCada ? `1 de cada ${num(rad.unoDeCada)}` : "—",
+          rad.unoDeCada
+            ? `Aproximadamente, en tu generación.`
+            : "Sin peso por mil publicado para calcularlo.",
+        )}
+        ${curiosidad(
+          "¿Más o menos frecuente hoy?",
+          "grafico",
+          rad.frecuenciaHoy ?? "Sin dato",
+          rad.frecuenciaHoy
+            ? `Tu nombre hoy es ${rad.frecuenciaHoy} que en tu generación.`
+            : "Falta el dato de hoy para compararlo.",
+        )}
+        ${curiosidad(
+          "Tu equivalente compite con",
+          "estrella",
+          cur ? `${cur.rank}º` : "—",
+          cur
+            ? `${cap(cur.name)} ${cur.tier === "annual" ? `entra en el top 100 de ${cur.year}` : "está en la cohorte 2020-2024, fuera del top 100"}.`
+            : "No hay equivalente publicado.",
+        )}
+        ${curiosidad(
+          "El peso de tu nombre",
+          "grafico",
+          hist.permil ? `${porMil(hist.permil)} por mil` : "—",
+          anioEtiqueta,
+        )}
+        ${curiosidad(
+          "Cambio de generación",
+          "calendario",
+          `${num(data.consulta.anio)} → ${anioHoy}`,
+          rad.comparacion?.diferenciaAbsoluta != null
+            ? `${rad.comparacion.diferenciaAbsoluta > 0 ? "+" : ""}${rad.comparacion.diferenciaAbsoluta.toFixed(2).replace(".", ",")} puntos por mil.`
+            : "Sin comparación disponible.",
+        )}
+      </div>`;
+
+    const metodologia = tarjeta(
+      `${rotulo("¿De dónde salen estos datos?", "info")}
+       <p class="mt-3 font-sans text-xs text-dark-50/55">
+         Estadísticas oficiales del INE: «Nacimientos según el nombre del nacido» y frecuencias por cohortes de nacimiento.
+         El puesto de entonces es ${esc(anioEtiqueta.toLowerCase())}. La fiabilidad del resultado es
+         <span class="text-dark-50/80">${esc(data.fiabilidad)}</span>.
+         ${cur && cur.tier === "cohort" ? "El puesto actual no está publicado en el ranking anual: se usa la cohorte 2020-2024 como equivalente." : ""}
+       </p>
+       ${
+         rad.avisos.length
+           ? `<ul class="mt-3 flex list-inside list-disc flex-col gap-1 font-sans text-[11px] text-dark-50/40">${rad.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+           : ""
+       }`,
+    );
+
+    const contenedor = out.querySelector<HTMLDivElement>("#radiografia");
+    if (contenedor) {
+      contenedor.innerHTML = `${historia}${cifras}${curiosidades}`;
+    }
+    const cajaMetodologia = out.querySelector<HTMLDivElement>("#metodologia");
+    if (cajaMetodologia) cajaMetodologia.innerHTML = metodologia;
   };
 
   const mostrarCalculando = (on: boolean) => {
@@ -273,7 +454,7 @@ import { ArrowRight } from "@lucide/astro";
       ]);
       mostrarCalculando(false);
       if (code === 200) {
-        render(data);
+        await render(data);
       } else {
         form.classList.remove("hidden");
         status.textContent = (data as { error: string }).error;
