@@ -128,6 +128,15 @@ import { ArrowRight } from "@lucide/astro";
 
   const api = loadApi("/data/nombres");
 
+  const sexoSelect = form.querySelector<HTMLSelectElement>("#sexo");
+
+  const marcarSexo = (on: boolean) => {
+    sexoSelect?.classList.toggle("ring-2", on);
+    sexoSelect?.classList.toggle("ring-knc-600", on);
+  };
+
+  sexoSelect?.addEventListener("change", () => marcarSexo(false));
+
   const esc = (s: unknown) =>
     String(s).replace(/[&<>"']/g, (c) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
@@ -254,6 +263,7 @@ import { ArrowRight } from "@lucide/astro";
     const sexo = String(fd.get("sexo") ?? "deducir");
     status.textContent = "";
     status.classList.remove("text-knc-400");
+    marcarSexo(false);
     out.innerHTML = "";
     form.classList.add("hidden");
     submit.disabled = true;
@@ -276,6 +286,12 @@ import { ArrowRight } from "@lucide/astro";
         form.classList.remove("hidden");
         status.textContent = (data as { error: string }).error;
         status.classList.add("text-knc-400");
+        const conSexos = (data as { sexos?: string[] }).sexos;
+        if (conSexos?.length) {
+          marcarSexo(true);
+          sexoSelect?.focus();
+          sexoSelect?.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
       }
     } catch (err) {
       mostrarCalculando(false);
