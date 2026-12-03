@@ -31,7 +31,7 @@ S5. Sin decisiones de diseño nuevas: se reutilizan los patrones existentes del 
 | T5 | Decidir destino del proyecto `nombres-ine` | S3 | usuario | hecho: absorber todo en kncelados-web |
 | T6 | Absorber el pipeline de datos en `datos/` y reapuntar `export_static.py` a `public/data/nombres` | S3 | padre | hecho |
 | T7 | Descartar lo que ya no se usa: `ui/` (React), `web.py`, `tests/test_web.py`, `tests/test_static.py`, `tests/test_bundle_integrity.py`, `scripts/check_parity.py`, `netlify.toml`, `vercel.json`, `*.bat` | S3 | padre | hecho (no se copiaron) |
-| T8 | Confirmar borrado del directorio original `C:/Users/rober/projects/nombres-ine` | S3 | usuario | pendiente |
+| T8 | Confirmar borrado del directorio original `C:/Users/rober/projects/nombres-ine` | S3 | usuario | hecho: contenido borrado; el directorio vacío queda bloqueado por ser el cwd de la sesión |
 
 ## Log
 
@@ -59,3 +59,9 @@ L9 (evidencia, absorción): `cd datos && python -m unittest discover -s tests -t
 - T1 en `610a8ac` (datos + lógica) y T2 en `f357424` (página). `astro check`: 0 errores, 0 avisos; `bun run build` completo (24 s); `/tu-nombre/index.html` prerenderizado y 25 JSON copiados a `.vercel/output/static/data/nombres`.
 - Consulta real contra los datos portados (bun, fetch sustituido por lectura de disco): `Roberto 1988 hombre` → puesto histórico 32 (cohorte 1980) → actual `JAVIER` (anual), fiabilidad media; `Mateo 2025 hombre` → 1 → `MATEO`, alta; `ZZZZ` → 404; año de 2 cifras → 400.
 - Verificación en navegador **no disponible** en esta sesión (el servidor MCP de navegador rechaza la conexión en `127.0.0.1:9223`). Falta la revisión visual del usuario.
+
+L10 (usuario, decisión): ante «¿Qué hago con el proyecto original nombres-ine?» eligió «Borrarlo ya», y ante «¿Cómo llegamos a producción?» eligió «Merge en master y te lo dejo listo».
+
+L11 (evidencia, borrado): antes de borrar se comprobó que `fetch.py`, `ine_common.py`, `logic.py`, `ask.py`, `tests/*` y `LEEME-WINDOWS.md` son **idénticos** (`cmp`) y que `data/nombres.db` coincide en tamaño (7.888.896 bytes). En `export_static.py` las únicas diferencias son la ruta `OUT` y el docstring. El contenido del proyecto original se borró; el directorio vacío no se puede eliminar mientras sea el `cwd` de la sesión (`Device or resource busy`).
+
+L12 (evidencia, merge): `h17-nombre-generacional` fusionada en `master` con `--no-ff` (merge `c5024e9`); `git diff --stat master h17-nombre-generacional` → 0 líneas, es decir, master contiene exactamente el árbol ya verificado.
