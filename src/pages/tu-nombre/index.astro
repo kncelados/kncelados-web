@@ -108,14 +108,11 @@ import { ArrowRight } from "@lucide/astro";
 
     <div id="nombre-resultado" class="w-full max-w-3xl" aria-live="polite"></div>
 
-    <p id="nota-fuente" class="max-w-2xl font-sans text-center text-xs text-dark-50/40">
-      Datos: INE — nacimientos por nombre (desde 1996) y cohortes censales por década.
-    </p>
   </section>
 </Layout>
 
 <script>
-  import { loadApi, cohortLabel } from "@/lib/nombres";
+  import { loadApi } from "@/lib/nombres";
 
   const form = document.querySelector<HTMLFormElement>("#nombre-form");
   const status = document.querySelector<HTMLParagraphElement>("#nombre-status");
@@ -146,92 +143,123 @@ import { ArrowRight } from "@lucide/astro";
     return `<span class="inline-flex rounded-full px-3 py-0.5 font-sans text-[10px] uppercase tracking-widest ${tono}">fiabilidad ${esc(fiabilidad)}</span>`;
   };
 
+  const num = (n: number) => n.toLocaleString("es-ES");
+
+  const fila = ([rank, name, count]: (number | string | null)[]) =>
+    `<li class="flex items-baseline justify-between gap-3 font-sans text-xs text-dark-50/55">
+      <span class="min-w-0 truncate"><span class="tabular-nums text-dark-50/35">${esc(rank)}</span> ${esc(cap(String(name ?? "")))}</span>
+      <span class="shrink-0 font-sans text-[10px] tabular-nums text-dark-50/30">${count == null ? "" : num(Number(count))}</span>
+    </li>`;
+
+  const vecinos = (titulo: string, rows: (number | string | null)[][]) =>
+    rows.length
+      ? `<div class="mt-2">
+          <p class="font-sans text-[10px] uppercase tracking-widest text-dark-50/30">${esc(titulo)}</p>
+          <ul class="mt-1 flex flex-col gap-0.5">${rows.map(fila).join("")}</ul>
+        </div>`
+      : "";
+
+  const columna = (opciones: {
+    titulo: string;
+    nombre: string;
+    anio: string;
+    puesto: string;
+    destacado?: boolean;
+    antes: (number | string | null)[][];
+    despues: (number | string | null)[][];
+  }) => `
+    <div class="flex flex-col rounded-2xl border ${opciones.destacado ? "border-knc-600/40 bg-knc-600/[0.07]" : "border-dark-50/10 bg-dark-50/5"} p-5">
+      <p class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">${esc(opciones.titulo)}</p>
+      <p class="mt-1 font-title ${opciones.destacado ? "text-2xl lg:text-4xl" : "text-xl lg:text-2xl"} leading-tight uppercase break-words">${esc(opciones.nombre)}</p>
+      <div class="mt-3 flex items-baseline justify-between gap-3 border-b border-dark-50/10 py-1">
+        <span class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">Nacimiento</span>
+        <span class="font-sans text-sm tabular-nums">${esc(opciones.anio)}</span>
+      </div>
+      <div class="flex items-baseline justify-between gap-3 border-b border-dark-50/10 py-1">
+        <span class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">Puesto</span>
+        <span class="font-sans text-sm tabular-nums">${esc(opciones.puesto)}</span>
+      </div>
+      ${vecinos("Por encima", opciones.antes)}
+      ${vecinos("Por debajo", opciones.despues)}
+    </div>`;
+
+  const barra = (etiqueta: string, valor: number, maximo: number) =>
+    `<div class="flex flex-col gap-1">
+      <div class="flex items-baseline justify-between gap-2 font-sans text-[10px] uppercase tracking-widest text-dark-50/40">
+        <span>${esc(etiqueta)}</span>
+        <span class="tabular-nums">${valor.toFixed(2)} por mil</span>
+      </div>
+      <div class="h-2 w-full overflow-hidden rounded-full bg-white/10">
+        <div class="h-full rounded-full bg-knc-600" style="width:${Math.max(4, Math.round((valor / maximo) * 100))}%"></div>
+      </div>
+    </div>`;
+
   const render = (data: any) => {
     const cur = data.actual;
     const hist = data.historico;
+    const nombre = data.consulta.nombre_ine;
+
     const veredicto = cur
-      ? hist.tier === "annual"
-        ? `Si hubieras nacido en ${cur.year}, tu nombre habría sido ${cap(cur.name)}: ${data.consulta.nombre_ine} ocupaba el puesto ${hist.rank} en el ranking de tu generación y ese mismo puesto lo ocupa hoy ${cap(cur.name)}.`
-        : `Si hubieras nacido hoy, tu nombre habría sido ${cap(cur.name)}: ${data.consulta.nombre_ine} ocupaba el puesto ${hist.rank} en el ranking de su generación y ese mismo puesto lo ocupa hoy ${cap(cur.name)}.`
+      ? `${nombre} estaba en el puesto ${hist.rank}; hoy ese mismo puesto lo ocupa ${cap(cur.name)}.`
       : "No hay un puesto equivalente publicado para este nombre.";
 
-    const ficha: [string, string][] = [
-      ["Tu nombre", esc(data.consulta.nombre_ine)],
-      ["Nacimiento", esc(data.consulta.anio)],
-      [
-        "Puesto de entonces",
-        hist.tier === "annual"
-          ? `${esc(hist.rank)} (ranking anual de ${esc(hist.year)})`
-          : `${esc(hist.rank)} (cohorte ${esc(cohortLabel(hist.decade))})`,
-      ],
-    ];
+    const antes = (rows: any[]) => (rows ?? []).slice(-2);
+    const despues = (rows: any[]) => (rows ?? []).slice(0, 2);
+
+    const pesos = [hist.permil, cur?.permil].filter((v: number | null) => v != null) as number[];
+    const grafico = pesos.length
+      ? `<div class="flex flex-col gap-3 rounded-2xl border border-dark-50/10 p-5">
+          <p class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">Peso del nombre por mil nacidos</p>
+          ${barra("Entonces", hist.permil ?? 0, Math.max(...pesos, 0.01))}
+          ${cur ? barra("Hoy", cur.permil ?? 0, Math.max(...pesos, 0.01)) : ""}
+        </div>`
+      : "";
 
     const avisos = (data.avisos ?? []).length
-      ? `<ul class="flex list-inside list-disc flex-col gap-1 font-sans text-xs text-dark-50/50">${data.avisos
+      ? `<ul class="flex list-inside list-disc flex-col gap-1 font-sans text-xs text-dark-50/45">${data.avisos
           .map((a: string) => `<li>${esc(a)}</li>`)
           .join("")}</ul>`
       : "";
 
-
-    const fuentes = (data.fuentes ?? []).length
-      ? `<p class="font-sans text-xs text-dark-50/40">Fuente: ${data.fuentes
-          .map(
-            (f: any) =>
-              `<a class="font-sans text-xs text-knc-400 underline underline-offset-2" href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titulo)}</a>`,
-          )
-          .join(" · ")}</p>`
-      : "";
-
     out.innerHTML = `
-      <div class="flex flex-col gap-6">
-        <div class="flex flex-col items-center gap-2 text-center">
-          <p class="font-sans text-xs uppercase tracking-widest text-dark-50/50">Tu nombre hoy sería</p>
-          <p class="font-title text-3xl leading-tight uppercase break-words text-knc-400 sm:text-4xl lg:text-6xl">${esc(cap(cur?.name ?? "—"))}</p>
-          ${badge(data.fiabilidad)}
+      <div class="flex flex-col gap-5">
+        <div class="grid gap-4 sm:grid-cols-2">
+          ${columna({
+            titulo: "Entonces",
+            nombre: cap(nombre),
+            anio: String(data.consulta.anio),
+            puesto: String(hist.rank),
+            antes: antes(data.contexto.historico.antes),
+            despues: despues(data.contexto.historico.despues),
+          })}
+          ${columna({
+            titulo: "Tu nombre hoy",
+            nombre: cur ? cap(cur.name) : "—",
+            anio: cur?.year ? String(cur.year) : "—",
+            puesto: cur ? String(cur.rank) : "—",
+            destacado: true,
+            antes: antes(data.contexto.actual.antes),
+            despues: despues(data.contexto.actual.despues),
+          })}
         </div>
 
-        <p class="font-sans text-base text-dark-50/80 lg:text-lg">${esc(veredicto)}</p>
-
-        <dl class="grid gap-x-8 gap-y-1 sm:grid-cols-3">
-          ${ficha
-            .map(
-              ([k, v]) =>
-                `<div class="flex justify-between gap-4 border-b border-dark-50/10 py-1"><dt class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">${k}</dt><dd class="font-sans text-xs">${v}</dd></div>`,
-            )
-            .join("")}
-        </dl>
-
-        ${avisos}
-        ${fuentes}
+        ${grafico}
 
         <div class="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            id="copiar-informe"
-            class="rounded-full border border-dark-50/20 px-5 py-2 font-sans text-xs uppercase tracking-widest text-dark-50/70 transition-colors hover:border-knc-600 hover:text-knc-400"
-          >
-            Copiar informe
-          </button>
-          <button
-            type="button"
-            id="otro-nombre"
-            class="rounded-full bg-knc-600 px-5 py-2 font-sans text-xs uppercase tracking-widest text-dark-50 transition-transform duration-300 hover:-rotate-2 hover:scale-105"
-          >
-            Probar otro nombre
-          </button>
+          ${badge(data.fiabilidad)}
+          <p class="font-sans text-xs text-dark-50/50">${esc(veredicto)}</p>
         </div>
-      </div>`;
 
-    out.querySelector<HTMLButtonElement>("#copiar-informe")?.addEventListener("click", async (ev) => {
-      const btn = ev.currentTarget as HTMLButtonElement;
-      try {
-        await navigator.clipboard.writeText(data.informe);
-        btn.textContent = "Copiado";
-      } catch {
-        btn.textContent = "No se pudo copiar";
-      }
-      setTimeout(() => (btn.textContent = "Copiar informe"), 2000);
-    });
+        ${avisos}
+
+        <button
+          type="button"
+          id="otro-nombre"
+          class="w-fit rounded-full bg-knc-600 px-5 py-2 font-sans text-xs uppercase tracking-widest text-dark-50 transition-transform duration-300 hover:-rotate-2 hover:scale-105"
+        >
+          Probar otro nombre
+        </button>
+      </div>`;
 
     out.querySelector<HTMLButtonElement>("#otro-nombre")?.addEventListener("click", () => {
       out.innerHTML = "";
