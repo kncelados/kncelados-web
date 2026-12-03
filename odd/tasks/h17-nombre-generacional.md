@@ -76,3 +76,8 @@ L15 (decisión de alcance): la entrada del menú sigue siendo «Tu nombre» (eti
 ## Specs (ampliación)
 
 S6. Encargo literal de UI en L13: título «Tu nombre hoy»; descripción con la idea de «cuál sería tu nombre si nacieras hoy»; nacimiento y sexo en la misma fila con la etiqueta corta «Nacimiento»; toggle «Solo nombre exacto»; error a todo el ancho en móvil; nota de fuentes resumida; animación de «Calculando…» y sustitución del formulario por el nombre grande del resultado, con el detalle más pequeño y **sin Boldonse** en la información.
+
+L16 (usuario, verbatim): «elimina toda la info innecesaria»
+
+L17 (criterio aplicado en el resultado): se queda el nombre grande, la fiabilidad, la frase que lo explica, una ficha de tres datos (tu nombre, nacimiento, puesto de entonces), los avisos del INE cuando existen, los enlaces de fuente y los dos botones. Se eliminan las cuatro tablas de vecinos, la línea de variantes y las filas de sexo, ranking actual y país.
+

@@ -133,7 +133,6 @@ import { ArrowRight } from "@lucide/astro";
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
     );
   const cap = (s: string) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : s);
-  const num = (n: number) => n.toLocaleString("es-ES");
   const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   const badge = (fiabilidad: string) => {
@@ -148,24 +147,6 @@ import { ArrowRight } from "@lucide/astro";
     return `<span class="inline-flex rounded-full px-3 py-0.5 font-sans text-[10px] uppercase tracking-widest ${tono}">fiabilidad ${esc(fiabilidad)}</span>`;
   };
 
-  const tabla = (titulo: string, rows: (number | string)[][], propio: number | string) => {
-    if (!rows.length) return "";
-    const cuerpo = rows
-      .map(([rank, name, count]) => {
-        const esPropio = String(name) === String(propio);
-        return `<tr class="${esPropio ? "text-knc-400" : "text-dark-50/60"}">
-          <td class="py-0.5 pr-4 font-sans text-xs tabular-nums">${esc(rank)}</td>
-          <td class="py-0.5 pr-4 font-sans text-xs">${esc(cap(String(name)))}</td>
-          <td class="py-0.5 font-sans text-xs tabular-nums">${count === undefined ? "" : num(Number(count))}</td>
-        </tr>`;
-      })
-      .join("");
-    return `<div class="rounded-2xl border border-dark-50/10 bg-dark-50/5 p-4">
-      <p class="mb-2 font-sans text-[10px] uppercase tracking-widest text-dark-50/50">${esc(titulo)}</p>
-      <table class="w-full"><tbody>${cuerpo}</tbody></table>
-    </div>`;
-  };
-
   const render = (data: any) => {
     const cur = data.actual;
     const hist = data.historico;
@@ -178,15 +159,12 @@ import { ArrowRight } from "@lucide/astro";
     const ficha: [string, string][] = [
       ["Tu nombre", esc(data.consulta.nombre_ine)],
       ["Nacimiento", esc(data.consulta.anio)],
-      ["Sexo", esc(data.consulta.sexo_texto)],
       [
         "Puesto de entonces",
         hist.tier === "annual"
           ? `${esc(hist.rank)} (ranking anual de ${esc(hist.year)})`
           : `${esc(hist.rank)} (cohorte ${esc(cohortLabel(hist.decade))})`,
       ],
-      ["Ranking actual", data.ranking_actual.anio ? esc(data.ranking_actual.anio) : "—"],
-      ["País", esc(data.consulta.pais)],
     ];
 
     const avisos = (data.avisos ?? []).length
@@ -195,12 +173,6 @@ import { ArrowRight } from "@lucide/astro";
           .join("")}</ul>`
       : "";
 
-    const variantes =
-      data.variantes?.length
-        ? `<p class="font-sans text-xs text-dark-50/50">Otros nombres parecidos que no se han usado: ${data.variantes
-            .map((v: any[]) => esc(cap(String(v[1]))))
-            .join(" · ")}</p>`
-        : "";
 
     const fuentes = (data.fuentes ?? []).length
       ? `<p class="font-sans text-xs text-dark-50/40">Fuente: ${data.fuentes
@@ -221,7 +193,7 @@ import { ArrowRight } from "@lucide/astro";
 
         <p class="font-sans text-base text-dark-50/80 lg:text-lg">${esc(veredicto)}</p>
 
-        <dl class="grid gap-x-8 gap-y-1 sm:grid-cols-2">
+        <dl class="grid gap-x-8 gap-y-1 sm:grid-cols-3">
           ${ficha
             .map(
               ([k, v]) =>
@@ -230,21 +202,6 @@ import { ArrowRight } from "@lucide/astro";
             .join("")}
         </dl>
 
-        <div class="grid gap-3 sm:grid-cols-2">
-          ${tabla(`Puesto de entonces · por encima de ${data.consulta.nombre_ine}`, data.contexto.historico.antes, data.consulta.nombre_ine)}
-          ${tabla(`Puesto de entonces · por debajo de ${data.consulta.nombre_ine}`, data.contexto.historico.despues, data.consulta.nombre_ine)}
-        </div>
-
-        ${
-          cur
-            ? `<div class="grid gap-3 sm:grid-cols-2">
-                ${tabla(`Hoy · por encima de ${cap(cur.name)}`, data.contexto.actual.antes, cur.name)}
-                ${tabla(`Hoy · por debajo de ${cap(cur.name)}`, data.contexto.actual.despues, cur.name)}
-              </div>`
-            : ""
-        }
-
-        ${variantes}
         ${avisos}
         ${fuentes}
 
