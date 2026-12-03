@@ -1,6 +1,6 @@
 """Exporta la base a JSON compacto para el sitio estático (sin backend).
 
-    python3 export_static.py            # escribe ui/public/data/*.json
+    python3 export_static.py            # escribe public/data/nombres/*.json
     python3 export_static.py --report   # solo mide tamaños, no escribe
 
 Formato:
