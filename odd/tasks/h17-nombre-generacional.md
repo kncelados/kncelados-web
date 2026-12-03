@@ -27,8 +27,11 @@ S5. Sin decisiones de diseño nuevas: se reutilizan los patrones existentes del 
 | T1 | Copiar datos (`public/data/nombres/*.json`, 25 ficheros, 2,7 MB) y lógica pura (`src/lib/nombres.ts`, 510 líneas, sin imports) | S1, S4 | padre | hecho |
 | T2 | Página `src/pages/tu-nombre/index.astro` con formulario e isla de cliente usando clases del sitio | S1, S3, S5 | padre | hecho |
 | T3 | Verificación: `astro check` 0 errores + build completo + página 200 | S1 | padre | pendiente |
-| T4 | Entrada de navegación en `Header.astro` | S2 | padre | pendiente (requiere decisión del usuario: el nav aprobado en F1.2 tiene 5 elementos) |
-| T5 | Decidir destino del proyecto `nombres-ine` (mantener como pipeline de datos / absorber / borrar) | S3 | padre | pendiente (decisión del usuario) |
+| T4 | Entrada «Tu nombre» en `navLinks` de `Header.astro` | S2 | padre | hecho |
+| T5 | Decidir destino del proyecto `nombres-ine` | S3 | usuario | hecho: absorber todo en kncelados-web |
+| T6 | Absorber el pipeline de datos en `datos/` y reapuntar `export_static.py` a `public/data/nombres` | S3 | padre | hecho |
+| T7 | Descartar lo que ya no se usa: `ui/` (React), `web.py`, `tests/test_web.py`, `tests/test_static.py`, `tests/test_bundle_integrity.py`, `scripts/check_parity.py`, `netlify.toml`, `vercel.json`, `*.bat` | S3 | padre | hecho (no se copiaron) |
+| T8 | Confirmar borrado del directorio original `C:/Users/rober/projects/nombres-ine` | S3 | usuario | pendiente |
 
 ## Log
 
@@ -41,6 +44,15 @@ L3 (usuario, verbatim): «si quieres, mueve este proyecto dentro de kncelados-we
 L4 (decisión del usuario, ruta): entre las tres opciones planteadas eligió «A: página nativa en kncelados-web».
 
 L5 (evidencia, exploración): `src/lib/nombres.ts` del proyecto original no tiene imports ni dependencias de navegador (`grep -nE "window|document|localStorage|navigator|import "` vacío): la lógica es portable sin reescritura. Datos: `annual` 1996–2025 (top 100 por sexo), cohortes 1920…2020 por década.
+
+L6 (usuario, decisión): ante la pregunta «¿Cómo se llega a /tu-nombre desde la web?» eligió «Añadir «Tu nombre» al menú».
+
+L7 (usuario, decisión): ante la pregunta «¿Qué hacemos con el proyecto original nombres-ine?» eligió «Absorberlo todo en kncelados-web».
+
+L8 (criterio de absorción): el pipeline de datos en Python se conserva (`fetch.py`, `ine_common.py`, `logic.py`, `ask.py`, `export_static.py`, `tests/test_logic.py`) porque es lo único que regenera la base cuando el INE publique 2026; la interfaz React (`ui/`), el servidor local (`web.py`), el export de Netlify/Vercel y el script de paridad TS↔Python se descartan porque la web resultante es una página Astro y el runtime es `src/lib/nombres.ts`.
+
+L9 (evidencia, absorción): `cd datos && python -m unittest discover -s tests -t .` → 21 tests OK; `python export_static.py` regenera los 25 JSON en `public/data/nombres/` con **cero diferencias** respecto a los copiados (`git status` sin cambios).
+
 
 ## Evidencia
 
