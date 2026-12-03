@@ -5,25 +5,26 @@ import { ArrowRight } from "@lucide/astro";
 ---
 
 <Layout
-  title="Tu nombre | Kncelados"
-  description="¿Qué nombre ocupa hoy el puesto que ocupaba el tuyo cuando naciste? Posiciones reales de nacimientos del INE, sin recomendaciones."
+  title="Tu nombre hoy | Kncelados"
+  description="Cuál sería tu nombre si nacieras hoy: el nombre que ocupa actualmente el puesto que ocupaba el tuyo cuando naciste, con datos del INE."
 >
   <section
     id="formulario"
     class="flex min-h-[80vh] w-full flex-col items-center gap-8 px-6 pt-40 pb-24"
   >
     <h1 class="text-center text-4xl leading-tight lg:text-7xl">
-      <span class="text-knc-600">[</span>Tu nombre<span class="text-knc-600">]</span>
+      <span class="text-knc-600">[</span>Tu nombre hoy<span class="text-knc-600">]</span>
     </h1>
     <p class="max-w-2xl font-sans text-center text-lg text-dark-50/70 lg:text-xl">
-      Si naciste en 1988 y tu nombre ocupaba el puesto 32 entre los niños de
-      España, ¿qué nombre ocupa hoy ese puesto 32? Posiciones reales, sin
-      traducir ni recomendar nada.
+      Cuál sería tu nombre si nacieras hoy. Pon el tuyo y el año en que naciste:
+      te decimos qué nombre ocupa ahora el puesto que ocupaba el tuyo.
     </p>
 
     <form id="nombre-form" class="mt-4 flex w-full max-w-xl flex-col gap-4" novalidate>
       <div class="flex flex-col gap-2">
-        <label for="nombre" class="pl-4 font-title text-sm uppercase">Tu nombre</label>
+        <label for="nombre" class="pl-4 font-sans text-xs uppercase tracking-widest text-dark-50/60">
+          Tu nombre
+        </label>
         <input
           id="nombre"
           name="nombre"
@@ -35,9 +36,11 @@ import { ArrowRight } from "@lucide/astro";
         />
       </div>
 
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div class="grid grid-cols-2 gap-3">
         <div class="flex flex-col gap-2">
-          <label for="anio" class="pl-4 font-title text-sm uppercase">Año de nacimiento</label>
+          <label for="anio" class="pl-4 font-sans text-xs uppercase tracking-widest text-dark-50/60">
+            Nacimiento
+          </label>
           <input
             id="anio"
             name="anio"
@@ -47,16 +50,18 @@ import { ArrowRight } from "@lucide/astro";
             max="2025"
             required
             placeholder="1988"
-            class="rounded-2xl border border-white/15 bg-white/[0.03] px-4 py-3 font-sans text-dark-50 placeholder:text-dark-50/40 focus:border-knc-600 focus:outline-none"
+            class="w-full rounded-2xl border border-white/15 bg-white/[0.03] px-4 py-3 font-sans text-dark-50 placeholder:text-dark-50/40 focus:border-knc-600 focus:outline-none"
           />
         </div>
 
         <div class="flex flex-col gap-2">
-          <label for="sexo" class="pl-4 font-title text-sm uppercase">Sexo</label>
+          <label for="sexo" class="pl-4 font-sans text-xs uppercase tracking-widest text-dark-50/60">
+            Sexo
+          </label>
           <select
             id="sexo"
             name="sexo"
-            class="rounded-2xl border border-white/15 bg-white/[0.03] px-4 py-3 font-sans text-dark-50 [color-scheme:dark] focus:border-knc-600 focus:outline-none [&>option]:bg-dark-950 [&>option]:text-dark-50"
+            class="w-full rounded-2xl border border-white/15 bg-white/[0.03] px-4 py-3 font-sans text-dark-50 [color-scheme:dark] focus:border-knc-600 focus:outline-none [&>option]:bg-dark-950 [&>option]:text-dark-50"
           >
             <option value="deducir" class="bg-dark-950 text-dark-50">Deducir</option>
             <option value="hombre" class="bg-dark-950 text-dark-50">Hombre</option>
@@ -65,35 +70,48 @@ import { ArrowRight } from "@lucide/astro";
         </div>
       </div>
 
-      <label class="flex items-center gap-3 pl-4 font-sans text-sm text-dark-50/70">
-        <input
-          id="estricto"
-          name="estricto"
-          type="checkbox"
-          class="size-4 accent-knc-600"
-        />
-        Modo estricto: sin variantes ni menciones al otro sexo
+      <label class="mt-1 flex items-center gap-3 pl-4 font-sans text-sm text-dark-50/70">
+        <span class="relative inline-flex shrink-0">
+          <input id="estricto" name="estricto" type="checkbox" class="peer sr-only" />
+          <span
+            class="h-6 w-11 rounded-full bg-white/15 transition-colors duration-200 peer-checked:bg-knc-600 peer-focus-visible:ring-2 peer-focus-visible:ring-knc-400"
+          ></span>
+          <span
+            class="pointer-events-none absolute top-0.5 left-0.5 size-5 rounded-full bg-dark-50 transition-transform duration-200 peer-checked:translate-x-5"
+          ></span>
+        </span>
+        Solo nombre exacto
       </label>
 
-      <div class="mt-2 flex items-center justify-between gap-4">
-        <p id="nombre-status" class="font-sans text-sm text-dark-50/60" role="status"></p>
+      <div class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p
+          id="nombre-status"
+          class="w-full font-sans text-sm text-dark-50/60 sm:order-1"
+          role="status"
+        ></p>
         <button
           type="submit"
           id="nombre-submit"
-          class="inline-flex items-center gap-3 rounded-full bg-knc-600 px-8 py-3 text-lg text-dark-50 uppercase transition-transform duration-300 hover:-rotate-2 hover:scale-105"
+          class="w-full shrink-0 rounded-full bg-knc-600 px-8 py-3 text-lg text-dark-50 uppercase transition-transform duration-300 hover:-rotate-2 hover:scale-105 disabled:opacity-60 sm:order-2 sm:w-auto"
         >
-          Averiguar <ArrowRight class="size-5" />
+          Averiguar <ArrowRight class="inline size-5" />
         </button>
       </div>
     </form>
 
-    <div id="nombre-resultado" class="w-full max-w-4xl" aria-live="polite"></div>
+    <div id="calculando" class="hidden flex-col items-center gap-4 py-10" role="status">
+      <span class="flex gap-2">
+        <span class="size-3 animate-bounce rounded-full bg-knc-600 [animation-delay:0ms]"></span>
+        <span class="size-3 animate-bounce rounded-full bg-knc-600 [animation-delay:150ms]"></span>
+        <span class="size-3 animate-bounce rounded-full bg-knc-600 [animation-delay:300ms]"></span>
+      </span>
+      <span class="font-sans text-sm uppercase tracking-widest text-dark-50/60">Calculando…</span>
+    </div>
 
-    <p class="max-w-2xl font-sans text-center text-xs text-dark-50/40">
-      Fuente: Instituto Nacional de Estadística (nacimientos por nombre desde
-      1996, cohortes censales por década antes de esa fecha). El ranking anual
-      público solo cubre el top 100 de cada año; por debajo de esa posición el
-      dato es la cohorte de la década.
+    <div id="nombre-resultado" class="w-full max-w-3xl" aria-live="polite"></div>
+
+    <p id="nota-fuente" class="max-w-2xl font-sans text-center text-xs text-dark-50/40">
+      Datos: INE — nacimientos por nombre (desde 1996) y cohortes censales por década.
     </p>
   </section>
 </Layout>
@@ -105,8 +123,9 @@ import { ArrowRight } from "@lucide/astro";
   const status = document.querySelector<HTMLParagraphElement>("#nombre-status");
   const submit = document.querySelector<HTMLButtonElement>("#nombre-submit");
   const out = document.querySelector<HTMLDivElement>("#nombre-resultado");
+  const calculando = document.querySelector<HTMLDivElement>("#calculando");
 
-  if (!form || !status || !submit || !out) throw new Error("formulario no encontrado");
+  if (!form || !status || !submit || !out || !calculando) throw new Error("formulario no encontrado");
 
   const api = loadApi("/data/nombres");
 
@@ -116,6 +135,7 @@ import { ArrowRight } from "@lucide/astro";
     );
   const cap = (s: string) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : s);
   const num = (n: number) => n.toLocaleString("es-ES");
+  const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   const badge = (fiabilidad: string) => {
     const tono =
@@ -126,7 +146,7 @@ import { ArrowRight } from "@lucide/astro";
         baja: "bg-white/5 text-dark-50/70",
         "muy baja": "border border-dark-50/20 text-dark-50/60",
       }[fiabilidad] ?? "bg-white/5 text-dark-50/70";
-    return `<span class="inline-flex rounded-full px-4 py-1 font-title text-xs uppercase ${tono}">fiabilidad ${esc(fiabilidad)}</span>`;
+    return `<span class="inline-flex rounded-full px-3 py-0.5 font-sans text-[10px] uppercase tracking-widest ${tono}">fiabilidad ${esc(fiabilidad)}</span>`;
   };
 
   const tabla = (titulo: string, rows: (number | string)[][], propio: number | string) => {
@@ -134,15 +154,15 @@ import { ArrowRight } from "@lucide/astro";
     const cuerpo = rows
       .map(([rank, name, count]) => {
         const esPropio = String(name) === String(propio);
-        return `<tr class="${esPropio ? "text-knc-400" : "text-dark-50/70"}">
-          <td class="py-1 pr-4 font-sans text-sm tabular-nums">${esc(rank)}</td>
-          <td class="py-1 pr-4 font-sans text-sm">${esc(cap(String(name)))}</td>
-          <td class="py-1 font-sans text-sm tabular-nums">${count === undefined ? "" : num(Number(count))}</td>
+        return `<tr class="${esPropio ? "text-knc-400" : "text-dark-50/60"}">
+          <td class="py-0.5 pr-4 font-sans text-xs tabular-nums">${esc(rank)}</td>
+          <td class="py-0.5 pr-4 font-sans text-xs">${esc(cap(String(name)))}</td>
+          <td class="py-0.5 font-sans text-xs tabular-nums">${count === undefined ? "" : num(Number(count))}</td>
         </tr>`;
       })
       .join("");
-    return `<div class="rounded-3xl border border-dark-50/10 bg-dark-50/5 p-6">
-      <p class="mb-3 font-title text-xs uppercase text-dark-50/60">${esc(titulo)}</p>
+    return `<div class="rounded-2xl border border-dark-50/10 bg-dark-50/5 p-4">
+      <p class="mb-2 font-sans text-[10px] uppercase tracking-widest text-dark-50/50">${esc(titulo)}</p>
       <table class="w-full"><tbody>${cuerpo}</tbody></table>
     </div>`;
   };
@@ -152,77 +172,75 @@ import { ArrowRight } from "@lucide/astro";
     const hist = data.historico;
     const veredicto = cur
       ? hist.tier === "annual"
-        ? `Si hubieras nacido en ${cur.year}, tu nombre habría sido ${cap(cur.name)} porque ${data.consulta.nombre_ine} ocupaba el puesto ${hist.rank} en el ranking de tu generación y ese mismo puesto lo ocupa actualmente ${cap(cur.name)}.`
-        : `Si hubieras nacido hoy, tu nombre habría sido ${cap(cur.name)} porque ${data.consulta.nombre_ine} ocupaba el puesto ${hist.rank} en el ranking de su generación y ese mismo puesto lo ocupa actualmente ${cap(cur.name)}.`
+        ? `Si hubieras nacido en ${cur.year}, tu nombre habría sido ${cap(cur.name)}: ${data.consulta.nombre_ine} ocupaba el puesto ${hist.rank} en el ranking de tu generación y ese mismo puesto lo ocupa hoy ${cap(cur.name)}.`
+        : `Si hubieras nacido hoy, tu nombre habría sido ${cap(cur.name)}: ${data.consulta.nombre_ine} ocupaba el puesto ${hist.rank} en el ranking de su generación y ese mismo puesto lo ocupa hoy ${cap(cur.name)}.`
       : "No hay un puesto equivalente publicado para este nombre.";
 
-    const filas: [string, string][] = [
-      ["Nombre", esc(data.consulta.nombre_ine)],
-      ["Año", esc(data.consulta.anio)],
-      ["País", esc(data.consulta.pais)],
+    const ficha: [string, string][] = [
+      ["Tu nombre", esc(data.consulta.nombre_ine)],
+      ["Nacimiento", esc(data.consulta.anio)],
       ["Sexo", esc(data.consulta.sexo_texto)],
       [
-        "Puesto histórico",
+        "Puesto de entonces",
         hist.tier === "annual"
           ? `${esc(hist.rank)} (ranking anual de ${esc(hist.year)})`
           : `${esc(hist.rank)} (cohorte ${esc(cohortLabel(hist.decade))})`,
       ],
       ["Ranking actual", data.ranking_actual.anio ? esc(data.ranking_actual.anio) : "—"],
+      ["País", esc(data.consulta.pais)],
     ];
 
     const avisos = (data.avisos ?? []).length
-      ? `<ul class="flex list-inside list-disc flex-col gap-1 font-sans text-sm text-dark-50/60">${data
-          .avisos.map((a: string) => `<li>${esc(a)}</li>`)
+      ? `<ul class="flex list-inside list-disc flex-col gap-1 font-sans text-xs text-dark-50/50">${data.avisos
+          .map((a: string) => `<li>${esc(a)}</li>`)
           .join("")}</ul>`
       : "";
 
     const variantes =
       data.variantes?.length
-        ? `<div class="rounded-3xl border border-dark-50/10 bg-dark-50/5 p-6">
-             <p class="mb-3 font-title text-xs uppercase text-dark-50/60">Otros nombres parecidos (no se han usado)</p>
-             <p class="font-sans text-sm text-dark-50/70">${data.variantes
-               .map((v: any[]) => esc(cap(String(v[1]))))
-               .join(" · ")}</p>
-           </div>`
+        ? `<p class="font-sans text-xs text-dark-50/50">Otros nombres parecidos que no se han usado: ${data.variantes
+            .map((v: any[]) => esc(cap(String(v[1]))))
+            .join(" · ")}</p>`
         : "";
 
     const fuentes = (data.fuentes ?? []).length
-      ? `<div class="flex flex-col gap-1">
-           <p class="font-title text-xs uppercase text-dark-50/60">Fuentes</p>
-           ${data.fuentes
-             .map(
-               (f: any) =>
-                 `<a class="font-sans text-sm text-knc-400 underline underline-offset-2" href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titulo)}</a>`,
-             )
-             .join("")}
-         </div>`
+      ? `<p class="font-sans text-xs text-dark-50/40">Fuente: ${data.fuentes
+          .map(
+            (f: any) =>
+              `<a class="text-knc-400 underline underline-offset-2" href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titulo)}</a>`,
+          )
+          .join(" · ")}</p>`
       : "";
 
     out.innerHTML = `
-      <div class="mt-8 flex flex-col gap-6">
-        <div class="flex flex-col gap-4 rounded-3xl border border-knc-600/40 bg-knc-600/10 p-6">
-          <div class="flex flex-wrap items-center gap-3">${badge(data.fiabilidad)}</div>
-          <p class="font-sans text-lg text-dark-50 lg:text-xl">${esc(veredicto)}</p>
-          <dl class="grid gap-x-8 gap-y-1 sm:grid-cols-2">
-            ${filas
-              .map(
-                ([k, v]) =>
-                  `<div class="flex justify-between gap-4 border-b border-dark-50/10 py-1"><dt class="font-title text-xs uppercase text-dark-50/50">${k}</dt><dd class="font-sans text-sm">${v}</dd></div>`,
-              )
-              .join("")}
-          </dl>
+      <div class="flex flex-col gap-6">
+        <div class="flex flex-col items-center gap-2 text-center">
+          <p class="font-sans text-xs uppercase tracking-widest text-dark-50/50">Tu nombre hoy sería</p>
+          <p class="font-title text-4xl leading-tight uppercase text-knc-400 lg:text-6xl">${esc(cap(cur?.name ?? "—"))}</p>
+          ${badge(data.fiabilidad)}
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2">
-          ${tabla(`Puesto histórico · vecinos por encima de ${data.consulta.nombre_ine}`, data.contexto.historico.antes, data.consulta.nombre_ine)}
-          ${tabla(`Puesto histórico · vecinos por debajo de ${data.consulta.nombre_ine}`, data.contexto.historico.despues, data.consulta.nombre_ine)}
+        <p class="font-sans text-base text-dark-50/80 lg:text-lg">${esc(veredicto)}</p>
+
+        <dl class="grid gap-x-8 gap-y-1 sm:grid-cols-2">
+          ${ficha
+            .map(
+              ([k, v]) =>
+                `<div class="flex justify-between gap-4 border-b border-dark-50/10 py-1"><dt class="font-sans text-[10px] uppercase tracking-widest text-dark-50/40">${k}</dt><dd class="font-sans text-xs">${v}</dd></div>`,
+            )
+            .join("")}
+        </dl>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          ${tabla(`Puesto de entonces · por encima de ${data.consulta.nombre_ine}`, data.contexto.historico.antes, data.consulta.nombre_ine)}
+          ${tabla(`Puesto de entonces · por debajo de ${data.consulta.nombre_ine}`, data.contexto.historico.despues, data.consulta.nombre_ine)}
         </div>
 
         ${
           cur
-            ? `<div class="grid gap-4 sm:grid-cols-2">
-                ${tabla(`Hoy · vecinos por encima de ${cap(cur.name)}`, data.contexto.actual.antes, cur.name)}
-                ${tabla(`Hoy · vecinos por debajo de ${cap(cur.name)}`, data.contexto.actual.despues, cur.name)}
+            ? `<div class="grid gap-3 sm:grid-cols-2">
+                ${tabla(`Hoy · por encima de ${cap(cur.name)}`, data.contexto.actual.antes, cur.name)}
+                ${tabla(`Hoy · por debajo de ${cap(cur.name)}`, data.contexto.actual.despues, cur.name)}
               </div>`
             : ""
         }
@@ -231,13 +249,22 @@ import { ArrowRight } from "@lucide/astro";
         ${avisos}
         ${fuentes}
 
-        <button
-          type="button"
-          id="copiar-informe"
-          class="w-fit rounded-full border border-dark-50/20 px-6 py-2 font-title text-sm uppercase text-dark-50/80 transition-colors hover:border-knc-600 hover:text-knc-400"
-        >
-          Copiar informe
-        </button>
+        <div class="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            id="copiar-informe"
+            class="rounded-full border border-dark-50/20 px-5 py-2 font-sans text-xs uppercase tracking-widest text-dark-50/70 transition-colors hover:border-knc-600 hover:text-knc-400"
+          >
+            Copiar informe
+          </button>
+          <button
+            type="button"
+            id="otro-nombre"
+            class="rounded-full bg-knc-600 px-5 py-2 font-sans text-xs uppercase tracking-widest text-dark-50 transition-transform duration-300 hover:-rotate-2 hover:scale-105"
+          >
+            Probar otro nombre
+          </button>
+        </div>
       </div>`;
 
     out.querySelector<HTMLButtonElement>("#copiar-informe")?.addEventListener("click", async (ev) => {
@@ -250,29 +277,53 @@ import { ArrowRight } from "@lucide/astro";
       }
       setTimeout(() => (btn.textContent = "Copiar informe"), 2000);
     });
+
+    out.querySelector<HTMLButtonElement>("#otro-nombre")?.addEventListener("click", () => {
+      out.innerHTML = "";
+      form.classList.remove("hidden");
+      status.textContent = "";
+      form.querySelector<HTMLInputElement>("#nombre")?.focus();
+      window.scrollTo({ top: form.getBoundingClientRect().top + window.scrollY - 160, behavior: "smooth" });
+    });
+  };
+
+  const mostrarCalculando = (on: boolean) => {
+    calculando.classList.toggle("hidden", !on);
+    calculando.classList.toggle("flex", on);
   };
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const fd = new FormData(form);
     const sexo = String(fd.get("sexo") ?? "deducir");
-    status.textContent = "Buscando…";
-    submit.disabled = true;
+    status.textContent = "";
+    status.classList.remove("text-knc-400");
     out.innerHTML = "";
+    form.classList.add("hidden");
+    submit.disabled = true;
+    mostrarCalculando(true);
+
     try {
-      const { status: code, data } = await (await api).query({
-        nombre: String(fd.get("nombre") ?? ""),
-        anio: String(fd.get("anio") ?? ""),
-        sexo: sexo === "deducir" ? "" : sexo,
-        estricto: fd.get("estricto") ? "1" : "",
-      });
+      const [{ status: code, data }] = await Promise.all([
+        (await api).query({
+          nombre: String(fd.get("nombre") ?? ""),
+          anio: String(fd.get("anio") ?? ""),
+          sexo: sexo === "deducir" ? "" : sexo,
+          estricto: fd.get("estricto") ? "1" : "",
+        }),
+        esperar(600),
+      ]);
+      mostrarCalculando(false);
       if (code === 200) {
         render(data);
-        status.textContent = "";
       } else {
+        form.classList.remove("hidden");
         status.textContent = (data as { error: string }).error;
+        status.classList.add("text-knc-400");
       }
     } catch (err) {
+      mostrarCalculando(false);
+      form.classList.remove("hidden");
       status.textContent = "No se pudieron cargar los datos del INE. Recarga la página.";
       console.error(err);
     } finally {

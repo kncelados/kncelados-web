@@ -31,6 +31,7 @@ S5. Sin decisiones de diseño nuevas: se reutilizan los patrones existentes del 
 | T5 | Decidir destino del proyecto `nombres-ine` | S3 | usuario | hecho: absorber todo en kncelados-web |
 | T6 | Absorber el pipeline de datos en `datos/` y reapuntar `export_static.py` a `public/data/nombres` | S3 | padre | hecho |
 | T7 | Descartar lo que ya no se usa: `ui/` (React), `web.py`, `tests/test_web.py`, `tests/test_static.py`, `tests/test_bundle_integrity.py`, `scripts/check_parity.py`, `netlify.toml`, `vercel.json`, `*.bat` | S3 | padre | hecho (no se copiaron) |
+| T9 | Rehacer la UI: título, texto, fila nacimiento+sexo, toggle, error a todo el ancho, fuente resumida, animación de calculando, resultado con el nombre grande y detalle sin Boldonse | S6 | padre | hecho |
 | T8 | Confirmar borrado del directorio original `C:/Users/rober/projects/nombres-ine` | S3 | usuario | hecho: contenido borrado; el directorio vacío queda bloqueado por ser el cwd de la sesión |
 
 ## Log
@@ -65,3 +66,13 @@ L10 (usuario, decisión): ante «¿Qué hago con el proyecto original nombres-in
 L11 (evidencia, borrado): antes de borrar se comprobó que `fetch.py`, `ine_common.py`, `logic.py`, `ask.py`, `tests/*` y `LEEME-WINDOWS.md` son **idénticos** (`cmp`) y que `data/nombres.db` coincide en tamaño (7.888.896 bytes). En `export_static.py` las únicas diferencias son la ruta `OUT` y el docstring. El contenido del proyecto original se borró; el directorio vacío no se puede eliminar mientras sea el `cwd` de la sesión (`Device or resource busy`).
 
 L12 (evidencia, merge): `h17-nombre-generacional` fusionada en `master` con `--no-ff` (merge `c5024e9`); `git diff --stat master h17-nombre-generacional` → 0 líneas, es decir, master contiene exactamente el árbol ya verificado.
+
+L13 (usuario, verbatim, encargo de UI): «Vale, que la sección se llame tu nombre hoy, el texto descriptivo que ponga cuál sería tu nombre si nacieras hoy. En año de nacimiento y sexo en móvil, yo creo que podrían compartir fila, siendo más estrechitos, y en vez de año de nacimiento poner nacimiento y así ocupará menos. Y el check de modo estricto pondría solo nombre exacto con el check y que sea más un pulsador que se queda o un toggle, que sea un toggle. Y una vez le das averiguar el mensaje de no figura en los datos que ocupe todo el ancho en móvil, la fuente la resumiría. Y luego cuando pones un nombre correcto, por ejemplo pongo el mío, calla como una pequeña animación de calculando y te ponga, se borra el formulario o se... Sí, que se borre el formulario y ponga el nombre grande que hubieras tenido y luego la información es más pequeño. Y en la info no usar la boldonse porque ocupa demasiado.»
+
+L14 (evidencia, UI): `astro check` 0 errores, build exit 0; utilidades generadas y comprobadas en el CSS compilado: `.peer-checked\:translate-x-5:is(:where(.peer):checked~*)`, `.peer-checked\:bg-knc-600:is(...)`, `.animate-bounce`, `.sm\:w-auto`. Servido en dev con «Tu nombre hoy», «Nacimiento», «Solo nombre exacto», «Calculando…» y el toggle presente.
+
+L15 (decisión de alcance): la entrada del menú sigue siendo «Tu nombre» (etiqueta aprobada explícitamente al añadirla); solo cambia el nombre de la sección y el `<title>`.
+
+## Specs (ampliación)
+
+S6. Encargo literal de UI en L13: título «Tu nombre hoy»; descripción con la idea de «cuál sería tu nombre si nacieras hoy»; nacimiento y sexo en la misma fila con la etiqueta corta «Nacimiento»; toggle «Solo nombre exacto»; error a todo el ancho en móvil; nota de fuentes resumida; animación de «Calculando…» y sustitución del formulario por el nombre grande del resultado, con el detalle más pequeño y **sin Boldonse** en la información.
