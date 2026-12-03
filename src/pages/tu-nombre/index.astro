@@ -62,8 +62,7 @@ import { ArrowRight } from "@lucide/astro";
             name="sexo"
             class="w-full rounded-2xl border border-white/15 bg-white/[0.03] px-4 py-3 font-sans text-dark-50 [color-scheme:dark] focus:border-knc-600 focus:outline-none [&>option]:bg-dark-950 [&>option]:text-dark-50"
           >
-            <option value="deducir" class="bg-dark-950 text-dark-50">Deducir</option>
-            <option value="hombre" class="bg-dark-950 text-dark-50">Hombre</option>
+            <option value="hombre" selected class="bg-dark-950 text-dark-50">Hombre</option>
             <option value="mujer" class="bg-dark-950 text-dark-50">Mujer</option>
           </select>
         </div>
@@ -127,15 +126,6 @@ import { ArrowRight } from "@lucide/astro";
   if (!form || !status || !submit || !out || !calculando) throw new Error("formulario no encontrado");
 
   const api = loadApi("/data/nombres");
-
-  const sexoSelect = form.querySelector<HTMLSelectElement>("#sexo");
-
-  const marcarSexo = (on: boolean) => {
-    sexoSelect?.classList.toggle("ring-2", on);
-    sexoSelect?.classList.toggle("ring-knc-600", on);
-  };
-
-  sexoSelect?.addEventListener("change", () => marcarSexo(false));
 
   const esc = (s: unknown) =>
     String(s).replace(/[&<>"']/g, (c) =>
@@ -260,10 +250,8 @@ import { ArrowRight } from "@lucide/astro";
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const fd = new FormData(form);
-    const sexo = String(fd.get("sexo") ?? "deducir");
     status.textContent = "";
     status.classList.remove("text-knc-400");
-    marcarSexo(false);
     out.innerHTML = "";
     form.classList.add("hidden");
     submit.disabled = true;
@@ -274,7 +262,7 @@ import { ArrowRight } from "@lucide/astro";
         (await api).query({
           nombre: String(fd.get("nombre") ?? ""),
           anio: String(fd.get("anio") ?? ""),
-          sexo: sexo === "deducir" ? "" : sexo,
+          sexo: String(fd.get("sexo") ?? "hombre"),
           estricto: fd.get("estricto") ? "1" : "",
         }),
         esperar(600),
@@ -286,12 +274,6 @@ import { ArrowRight } from "@lucide/astro";
         form.classList.remove("hidden");
         status.textContent = (data as { error: string }).error;
         status.classList.add("text-knc-400");
-        const conSexos = (data as { sexos?: string[] }).sexos;
-        if (conSexos?.length) {
-          marcarSexo(true);
-          sexoSelect?.focus();
-          sexoSelect?.scrollIntoView({ block: "center", behavior: "smooth" });
-        }
       }
     } catch (err) {
       mostrarCalculando(false);
