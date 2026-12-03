@@ -112,7 +112,7 @@ export function anilloBandas(bandas: Banda[], centro: string, pie: string): stri
   return `<svg viewBox="0 0 ${tam} ${tam}" class="h-auto w-full max-w-[220px]" role="img" aria-label="Distribución de nacimientos por bandas de puesto">
     <circle cx="${tam / 2}" cy="${tam / 2}" r="${radio}" fill="none" stroke="${GRIS_APAGADO}" stroke-width="${grosor}" opacity="0.25" />
     ${arcos}
-    <text x="${tam / 2}" y="${tam / 2 - 2}" text-anchor="middle" font-size="26" font-weight="700" fill="var(--color-dark-50)" font-family="var(--font-title)">${centro}</text>
+    <text x="${tam / 2}" y="${tam / 2 - 2}" text-anchor="middle" font-size="26" font-weight="700" fill="var(--color-dark-50)" font-family="var(--font-sans)" font-weight="700">${centro}</text>
     <text x="${tam / 2}" y="${tam / 2 + 16}" text-anchor="middle" font-size="9" fill="${GRIS}" letter-spacing="1">${pie}</text>
   </svg>`;
 }
