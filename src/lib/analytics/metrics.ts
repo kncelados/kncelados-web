@@ -132,6 +132,22 @@ function emptyMetric(note: string, unavailableReason?: string): MetricValue {
   };
 }
 
+/**
+ * Period views of one platform: the sum of the daily series when the API
+ * provides one (`agg.views`), else the exact-window total stored in period
+ * extras (Instagram only exposes `views` as a `metric_type=total_value` window
+ * total, never a daily series).
+ */
+function periodViews(
+  agg: WindowAggregate,
+  extras: Record<string, number | null>,
+): number | null {
+  return agg.views ?? extras.views ?? null;
+}
+
+const VIEWS_EXTRAS_NOTE =
+  "En Instagram la cifra es el total exacto del periodo informado por la API (total_value), no la suma de una serie diaria.";
+
 function buildSummary(
   dataset: AnalyticsDataset,
   period: Period,
@@ -141,6 +157,15 @@ function buildSummary(
 ): SummaryCardView[] {
   const days = eachDay(period.from, period.to);
   const platforms = PLATFORMS.map((p) => p.id);
+  const periodExtras = Object.fromEntries(
+    PLATFORMS.map((p) => [p.id, dataset.extras[p.id](period.from, period.to)]),
+  ) as Record<PlatformId, Record<string, number | null>>;
+  const prevExtras = Object.fromEntries(
+    PLATFORMS.map((p) => [
+      p.id,
+      dataset.extras[p.id](prevWindow.from, prevWindow.to),
+    ]),
+  ) as Record<PlatformId, Record<string, number | null>>;
 
   // --- Followers total ---
   const totalFollowers = sumKnown(platforms.map((id) => aggs[id].followersEnd));
@@ -199,9 +224,11 @@ function buildSummary(
   };
 
   // --- Video views (audio plays from Spotify shown separately) ---
-  const videoViews = sumKnown(VIDEO_PLATFORMS.map((p) => aggs[p.id].views));
+  const videoViews = sumKnown(
+    VIDEO_PLATFORMS.map((p) => periodViews(aggs[p.id], periodExtras[p.id])),
+  );
   const prevVideoViews = sumKnown(
-    VIDEO_PLATFORMS.map((p) => prevAggs[p.id].views),
+    VIDEO_PLATFORMS.map((p) => periodViews(prevAggs[p.id], prevExtras[p.id])),
   );
   const dailyVideoViews = days.map((date) =>
     sumKnown(
@@ -222,7 +249,7 @@ function buildSummary(
       value: videoViews,
       variationPct: pctChange(videoViews, prevVideoViews),
       previousValue: prevVideoViews,
-      note: "Visualizaciones de vídeo de Instagram, TikTok, YouTube y Facebook durante el periodo. No incluye las escuchas de audio de Spotify, que se muestran aparte.",
+      note: `Visualizaciones de vídeo de Instagram, TikTok, YouTube y Facebook durante el periodo. ${VIEWS_EXTRAS_NOTE} No incluye las escuchas de audio de Spotify, que se muestran aparte.`,
     },
     sparkline: sparkline(
       cumulative(
@@ -296,18 +323,26 @@ function buildRows(
               : undefined,
         };
 
+    const extras = dataset.extras[platform.id](period.from, period.to);
+    const prevExtras = dataset.extras[platform.id](
+      prevWindow.from,
+      prevWindow.to,
+    );
+    const views = periodViews(agg, extras);
+    const prevViews = periodViews(prevAgg, prevExtras);
+
     const viewsNote = platform.videoViews
-      ? "Visualizaciones de vídeo del periodo."
+      ? `Visualizaciones de vídeo del periodo. ${VIEWS_EXTRAS_NOTE}`
       : "Reproducciones de audio (escuchas) del periodo; no son visualizaciones de vídeo.";
 
     const viewsMetric: MetricValue = {
-      value: agg.views,
-      variationPct: pctChange(agg.views, prevAgg.views),
-      previousValue: prevAgg.views,
+      value: views,
+      variationPct: pctChange(views, prevViews),
+      previousValue: prevViews,
       note: viewsNote,
-      partial: agg.partialViews || undefined,
+      partial: agg.views !== null ? agg.partialViews || undefined : undefined,
       unavailableReason:
-        agg.views === null
+        views === null
           ? "Sin datos de reproducciones para este periodo."
           : undefined,
     };
@@ -360,7 +395,7 @@ function resolveDerived(
     case "growthPct":
       return agg.growthPct;
     case "views":
-      return agg.views;
+      return periodViews(agg, dataset.extras[platform](window.from, window.to));
     case "reach":
       return dataset.reach[platform](window.from, window.to);
     case "posts":

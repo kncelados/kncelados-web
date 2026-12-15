@@ -141,12 +141,16 @@ mensaje, conserva el `lastUpdated` del último éxito y **no** aborta las demás
 1. **Ventana de re-captura** por plataforma:
    `since = max(último día almacenado − 2, hoy − 3 días)` (fechas Europe/Madrid).
    Se reescriben los últimos 2-3 días para absorber la latencia de 24-48 h de
-   las APIs. Sin histórico previo, `since = hoy − 3 días`.
+   las APIs. **Sin histórico previo** la primera colecta hace un **backfill de
+   90 días** (`since = hoy − 89`): los colectores trocean las consultas de
+   Instagram en ventanas de ≤ 30 días (límite de la Graph API) y así se
+   reconstruyen la serie diaria y las ventanas 7/30/90.
 2. **Escritura idempotente** vía `AnalyticsStore`:
    - `upsertDaily` (una fila por plataforma + día; métricas ausentes = `null`,
      nunca `0`),
    - `upsertPeriodReach` y `upsertPeriodExtras` para las tres ventanas preset
-     que terminan hoy (7/30/90 días),
+     que terminan hoy (7/30/90 días) y, en Instagram, también para la ventana
+     anterior de igual duración (comparación de variaciones).
    - `upsertPosts` (solo publicaciones de los últimos 90 días, métricas
      refrescadas),
    - `upsertDemographics` (última distribución disponible por plataforma),
@@ -173,50 +177,122 @@ mensaje, conserva el `lastUpdated` del último éxito y **no** aborta las demás
 - **Errores por métrica**: si la petición combinada de Insights falla con error
   400 de métrica, se reintenta métrica a métrica. La que falla queda `null`
   (nunca `0`); si **todas** fallan, la plataforma pasa a `error`.
-- **Seguidores de Instagram**: se pide la instantánea actual
-  (`GET /{ig-user-id}?fields=followers_count`) y la serie diaria
-  `active_follower_count` (`period=day`). Para `hoy` se guarda la serie si
-  existe y, si no, la instantánea; el resto de días usa la serie. Si
-  `active_follower_count` no está disponible (umbral de 100 seguidores o fecha
-  anterior al 2026-07-07), solo se guarda la instantánea de hoy y se añade una
-  nota al estado.
-- **Alcance por ventana (fallback de integridad)**: Instagram y Facebook solo
-  exponen alcance **diario** único. No se suma el alcance diario. Para las tres
-  ventanas se escribe `analytics_period_reach.reach = null` y se añade a la
-  nota de estado: «Alcance único por ventana no disponible en la API (solo
-  alcance diario); se almacena null y se muestra —.». Por eso
-  `engagementRate` de periodo queda `null` (depende del alcance).
-- **Extras de periodo**: se calculan con consultas de Insights por la **ventana
-  exacta** (`since`/`until` de cada ventana 7/30/90), sumando solo métricas
-  aditivas (interacciones, me gusta, comentarios, compartidos, guardados,
-  visitas al perfil, reacciones), nunca promedios ni alcances.
-- **Demografía de Instagram**: una consulta
-  `metric=follower_demographics&breakdown=age,gender,country,city&timeframe=last_30_days&timezone=Europe/Madrid`.
-  Meta devuelve porcentajes 0-100 y se almacenan como share 0..1; si el
-  `breakdown` trae varias dimensiones cruzadas, cada dimensión se marginaliza
-  (suma de shares con el mismo valor) sin renormalizar. Si la cuenta no llega
-  al umbral de 100 seguidores (error de umbral/subcódigo `2207001`), no se
-  guardan filas y se añade nota «Demografía no disponible: umbral mínimo de
-  100 seguidores no alcanzado.». Facebook no tiene demografía por API.
+- **Seguidores de Instagram**: instantánea actual
+  (`GET /{ig-user-id}?fields=followers_count`) + serie diaria
+  `active_follower_count` (`period=day`), troceada en ventanas de ≤ 30 días. La
+  serie es el **total acumulado** por día (no un delta). Para `hoy` se guarda
+  la serie si existe y, si no (la métrica suele ir un día por detrás), la
+  instantánea; el resto de días usa la serie. Si `active_follower_count` no está
+  disponible (umbral de 100 seguidores o fecha anterior al 2026-07-07), solo se
+  guarda la instantánea de hoy y se añade una nota al estado.
+- **Alcance por ventana**: ver §5. En Facebook la API no ofrece alcance único de
+  ventana (responde 200 a `metric_type=total_value` pero sin `total_value`), así
+  que las tres ventanas se escriben con `analytics_period_reach.reach = null` y
+  la nota «Alcance único por ventana no disponible en la API (solo alcance
+  diario); se almacena null y se muestra —.». Nunca se suma el alcance diario.
+- **Extras de periodo**: en Instagram se consultan con
+  `metric_type=total_value&period=day&since&until` sobre la **ventana exacta**
+  (7/30/90 y la ventana anterior de cada una): `views`, `total_interactions`,
+  `profile_views`, `accounts_engaged`, `likes`, `comments`, `shares`, `saves`,
+  `replies` (claves almacenadas: `views`, `interactions`, `profileVisits`,
+  `accountsEngaged`, `likes`, `comments`, `shares`, `saves`, `replies`). Las
+  ventanas de más de 30 días se trocean en tramos de 30 días y solo se suman
+  métricas aditivas; `accountsEngaged` queda `null` si hay más de un tramo. En
+  Facebook se suman las series diarias de `page_post_engagements` y
+  `page_actions_post_reactions_total` dentro de la ventana exacta.
+- **Demografía de Instagram**: una petición por dimensión
+  (`metric=follower_demographics&period=lifetime&metric_type=total_value&breakdown=age|gender|country|city&timeframe=last_30_days`),
+  porque la API real responde 500 si se piden varias dimensiones juntas. La API
+  devuelve **recuentos absolutos** dentro de `total_value.breakdowns[].results[]`
+  (`dimension_values`, `value`); se guarda `share = value / suma(values de esa
+  dimensión)` y las etiquetas **tal cual** las devuelve la API (`F`, `M`, `ES`,
+  `Sabadell, Cataluña`). Si la cuenta no llega al umbral de 100 seguidores
+  (subcódigo `2207001`), no se guardan filas y se añade la nota «Demografía no
+  disponible: umbral mínimo de 100 seguidores no alcanzado.». Facebook no tiene
+  demografía por API.
 - **Publicaciones**: Instagram `/{ig-user-id}/media` (últimos 90 días) con
-  tipos `REELS → reel`, `VIDEO → video`, `STORY → story`, `FEED/IMAGE/CAROUSEL →
-  post`. La lista de media no incluye `views`; si no viene, `views` y
-  `engagementRate` quedan `null` (nunca 0). Si la respuesta incluye
-  `views`/`insights`, `engagementRate = (likes + comments) / views`.
-  Facebook `/{page-id}/posts` (`reel`/`video` según el permalink, si no
-  `post`); sin métricas de like/comentarios en esos campos quedan `null`.
-- **Seguidores de Facebook (`page_follows`)**: se asume que la serie es el
-  **total acumulado diario**. Si llega como **deltas** (heurística: con
-  baseline conocido, todos los valores son menos de la mitad del último total
-  almacenado antes de la ventana) se acumulan desde ese baseline y se añade al
-  estado la nota «page_follows devuelto como deltas: acumulado desde el último
-  total conocido (N seguidores el YYYY-MM-DD)». Sin baseline no se acumula.
+  campos `id,media_type,media_product_type,caption,permalink,thumbnail_url,timestamp,like_count,comments_count`
+  (esa lista **no** incluye visualizaciones: `views` y `engagementRate` quedan
+  `null`, nunca 0). Tipos `REELS → reel`, `VIDEO → video`, `STORY → story`,
+  `FEED/IMAGE/CAROUSEL → post`. El título es el caption en una sola línea y
+  truncado a 120 caracteres (`META_POST_TITLE_MAX_LENGTH`). Facebook
+  `/{page-id}/posts` (`reel`/`video` según el permalink, si no `post`); sin
+  métricas de like/comentarios en esos campos quedan `null`.
+- **Seguidores de Facebook (`page_follows`)**: la serie real es el **total
+  acumulado diario** (verificado 2026-12-15). Si llegara como **deltas**
+  (heurística: con baseline conocido, todos los valores son menos de la mitad
+  del último total almacenado antes de la ventana) se acumulan desde ese
+  baseline y se añade al estado la nota «page_follows devuelto como deltas:
+  acumulado desde el último total conocido (N seguidores el YYYY-MM-DD)». Sin
+  baseline no se acumula.
 - **HTTP**: timeout de 15 s (`AbortController`), **un** reintento con espera
   creciente en `429`/`5xx`; si viene `X-Business-Use-Case-Usage` se lee el
   porcentaje máximo (`total_time`/`total_cputime`), se registra en log (sin
   secretos) y la espera crece más si el uso es ≥ 75 %.
 
-## 5. Supuestos y decisiones de integridad (YouTube)
+## 5. API real verificada (2026-12-15)
+
+Sondeo de solo lectura contra la cuenta real (`kncelados`) con la Graph API
+`v23.0`. Resumen de lo que la API devuelve de verdad:
+
+- **Instagram — serie diaria (`period=day`, SIN `metric_type`)**: solo aceptan
+  esta forma `reach`, `viewers`, `active_follower_count` y `follower_count`.
+  `follower_count` es el delta diario (no se usa); `active_follower_count` es el
+  total acumulado diario (p. ej. 462.313 → 463.662) y solo existe desde el
+  2026-07-07 y con ≥ 100 seguidores. `GET /{igId}?fields=username,followers_count,media_count`
+  devuelve la instantánea actual (463.646 seguidores).
+- **Instagram — métricas `metric_type=total_value`**: `views`,
+  `total_interactions`, `profile_views`, `accounts_engaged`, `likes`,
+  `comments`, `shares`, `saves`, `replies` (y `reach`) **fallan** con
+  `period=day` sin `metric_type` («should be specified with parameter
+  metric_type=total_value») y con `period=lifetime`. Con
+  `metric_type=total_value&period=day&since&until` devuelven **un único total
+  por ventana** (verificado que cambia con la ventana: 3 días vs 7 días vs 30
+  días). `follows_and_unfollows` responde 200 sin `total_value` y se descarta.
+- **Límite de 30 días**: Instagram rechaza cualquier ventana con más de 30 días
+  entre `since` y `until` («There cannot be more than 30 days (2592000 s)
+  between since and until»). Todas las consultas se trocean en tramos de ≤ 30
+  días; la ventana de 90 días son 3 tramos.
+- **Backfill de 90 días**: `active_follower_count` y `reach`/`viewers` diarios
+  devuelven la serie completa dentro de la retención de 90 días cuando se piden
+  en tramos de 30 días (probado con 3 tramos: 2026-09-17 → 2026-12-15). La
+  primera colecta pide `since = hoy − 89` para reconstruir esa serie.
+- **Visualizaciones de Instagram**: `views` solo existe como total de ventana
+  (`total_value`); **no hay serie diaria de visualizaciones**. Por eso la gráfica
+  diaria de visualizaciones de Instagram queda **vacía por diseño** (el panel
+  muestra «Sin datos para este periodo»), mientras que la tarjeta de
+  «Visualizaciones de vídeo» y la columna «Reproducciones» usan el total exacto
+  de la ventana (`dataset.extras.instagram(from, to).views`, con la ventana
+  anterior para la variación). Nunca se inventa una serie diaria.
+- **Alcance de Instagram**: `reach` con `metric_type=total_value` es alcance
+  único real de la ventana (crece de forma sublineal: 3 días 324.771, 7 días
+  523.500, 30 días 1.711.586; siempre ≥ el máximo diario y < la suma de los días,
+  p. ej. 3 días diarios 236.002 + 82.888 + 23.647 = 342.537). Se guarda en
+  `analytics_period_reach` para ventanas de ≤ 30 días (7d y 30d, actual y
+  anterior); para 90d son 3 tramos y no se puede sumar alcance único → `null` +
+  nota. Guardia de integridad: si una métrica devolviera el mismo valor no nulo
+  en todas las ventanas/tramos (ignorando `since`/`until`), se descarta a `null`
+  con nota en el estado.
+- **Demografía de Instagram**: `follower_demographics` con
+  `period=lifetime&metric_type=total_value&timeframe=last_30_days` y **una**
+  dimensión por petición (`breakdown=age`, `gender`, `country`, `city`); con
+  `breakdown=age,gender,country,city` la API responde 500. La forma real es
+  `data[0].total_value.breakdowns[0] = { dimension_keys: ["age"], results: [{
+  dimension_values: ["18-24"], value: 37384 }, …] }` con **recuentos
+  absolutos** (no porcentajes). `share = value / suma(values de la dimensión)`.
+- **Facebook**: `page_follows` es el total acumulado diario (124.829 → 125.018
+  en 7 días), `page_daily_follows` el delta diario, `page_media_view`,
+  `page_post_engagements` y `page_total_media_view_unique` funcionan con
+  `period=day` (también hasta 90 días en una sola petición), y
+  `page_actions_post_reactions_total` devuelve un objeto por día
+  (`{like, love, haha}`) que se suma. `metric_type=total_value` responde 200
+  pero sin `total_value`, así que no hay alcance único de ventana: `null` + nota.
+  `page_media_view_unique` es métrica inválida.
+- **Publicaciones**: `GET /{igId}/media` y `GET /{pageId}/posts` responden 200
+  con los campos usados; `view_count` en media devuelve error 36104 (Business
+  Discovery), así que las visualizaciones por publicación quedan `null`.
+
+## 6. Supuestos y decisiones de integridad (YouTube)
 
 - **Token**: `POST /token` con `grant_type=refresh_token`,
   `refresh_token`, `client_id`, `client_secret` (form-urlencoded). Caché en
@@ -260,7 +336,7 @@ mensaje, conserva el `lastUpdated` del último éxito y **no** aborta las demás
 - **Límites**: Data API v3 tiene 10.000 unidades/día por defecto; la cuota de
   Analytics API conviene comprobarla en el proyecto (ver auditoría).
 
-## 6. Comprobaciones y pruebas
+## 7. Comprobaciones y pruebas
 
 - `bun test` cubre los proveedores con `fetch` simulado (sin red): parseo de
   series multi-métrica y error por métrica → `null`, instantánea + serie de
@@ -268,18 +344,29 @@ mensaje, conserva el `lastUpdated` del último éxito y **no** aborta las demás
   publicaciones y engagement, `appsecret_proof`, reintento en 429 con cabecera
   de uso, timeout abortado, refresco y caché de token de YouTube, Analytics
   diaria, filtros Shorts/episodios, demografía, duración ISO-8601, playlist de
-  subidas; `collect.ts` (aislamiento, ventana `since`, secuencia de escrituras
-  con store espía, reporte y `not-connected`); y el endpoint de cron
-  (503/401/409/200/500, cabecera `Cache-Control: no-store`).
+  subidas; troceado de ventanas de 30 días y backfill de 90 días de Instagram,
+  guardia de semántica de ventana (`total_value` idéntico en todas las ventanas
+  → `null` + nota), demografía por dimensión con recuentos absolutos; `collect.ts`
+  (aislamiento, ventana `since` con backfill de 90 días en la primera colecta,
+  secuencia de escrituras con store espía, reporte y `not-connected`); y el
+  endpoint de cron (503/401/409/200/500, cabecera `Cache-Control: no-store`).
+- `metrics.ts`: la tarjeta y la fila de «Visualizaciones» usan
+  `agg.views ?? extras.views` (y la ventana anterior para la variación); con
+  ambos ausentes queda `null`, nunca 0.
 - `bun run build` ejecuta `astro check` + build.
 - No se registran secretos: los errores y logs usan solo origen + ruta (sin
   query) y nunca el token ni el `appsecret_proof`.
 
-## 7. Pendiente / fuera de alcance
+## 8. Pendiente / fuera de alcance
 
 - TikTok (Business Accounts API con revisión de app) y Spotify (CSV manual).
 - Job programado de la Reporting API de YouTube para impresiones y CTR.
-- Reintento/backfill histórico más allá de los últimos 3 días si se quiere
-  reconstruir un rango antiguo (hoy la ventana sigue la fórmula de 2-3 días).
+- Reconstruir un rango histórico antiguo más allá de la retención de la API
+  (la primera colecta ya hace un backfill de 90 días; después se refrescan los
+  últimos 2-3 días).
+- Alcance único de Instagram para ventanas de más de 30 días (la API limita la
+  consulta a 30 días; se guarda `null` + nota).
+- Visualizaciones por publicación de Instagram: la lista de media no las expone
+  (error 36104 en `view_count`); quedan `null`.
 - Configuración del cron en `vercel.json` y alta de las variables en Vercel
   (paso de despliegue).

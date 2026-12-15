@@ -166,11 +166,42 @@ function stubCollectors(
 }
 
 describe("collect orchestrator", () => {
-  test("computeSince applies max(last stored day - 2, today - 3d)", () => {
-    expect(computeSince(null, TODAY)).toBe("2026-03-12");
+  test("computeSince backfills 90 days on a first collection and applies max(last - 2, today - 3d) afterwards", () => {
+    // No stored day -> 90-day backfill (today - 89), the account-metric retention.
+    expect(computeSince(null, TODAY)).toBe("2025-12-16");
     expect(computeSince("2026-03-14", TODAY)).toBe("2026-03-12");
     expect(computeSince("2026-03-15", TODAY)).toBe("2026-03-13");
     expect(computeSince("2026-03-01", TODAY)).toBe("2026-03-12");
+  });
+
+  test("a platform without stored days gets the 90-day backfill since", async () => {
+    const store = createSpyStore();
+    const seen = new Map<string, PlatformCollectContext>();
+    const capture = (platform: CollectPlatformId): PlatformCollector =>
+      async (_env, ctx) => {
+        seen.set(platform, ctx);
+        return stubCollection(platform, [TODAY]);
+      };
+
+    await runCollect(FULL_ENV, {
+      now: NOW,
+      store,
+      log: () => {},
+      collectors: stubCollectors({
+        instagram: capture("instagram"),
+        facebook: capture("facebook"),
+        youtube: capture("youtube"),
+      }),
+    });
+
+    for (const platform of ["instagram", "facebook", "youtube"] as const) {
+      expect(seen.get(platform)?.since).toBe("2025-12-16");
+      expect(seen.get(platform)?.windows.map((window) => window.preset)).toEqual([
+        "7d",
+        "30d",
+        "90d",
+      ]);
+    }
   });
 
   test("isolates platform failures: meta failing does not abort Facebook or YouTube", async () => {
@@ -296,7 +327,8 @@ describe("collect orchestrator", () => {
 
     expect(seen.get("instagram")?.since).toBe("2026-03-12");
     expect(seen.get("facebook")?.since).toBe("2026-03-13");
-    expect(seen.get("youtube")?.since).toBe("2026-03-12");
+    // YouTube has no stored days yet -> 90-day backfill.
+    expect(seen.get("youtube")?.since).toBe("2025-12-16");
     expect(seen.get("instagram")?.windows).toEqual(windows);
     expect(seen.get("facebook")?.followersBaseline).toEqual({
       day: "2026-03-11",

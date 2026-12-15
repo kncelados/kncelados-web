@@ -92,6 +92,8 @@ const TRAILING_DAYS = 3;
 const RECHECK_DAYS = 2;
 
 const RECENT_LOOKBACK_DAYS = 7;
+/** First collection backfills up to the 90-day account-metric retention (IG). */
+const FIRST_COLLECT_DAYS = 90;
 
 const defaultFetch: FetchLike = (input, init) => fetch(input, init);
 
@@ -110,14 +112,16 @@ function findPlatformDays(
 
 /**
  * Last stored day within the recent lookback -> `since = max(last - 2, today - 3d)`.
- * Without stored data the initial window is the last 3 days.
+ * Without stored data the first collection runs a 90-day backfill
+ * (`today - 89`) so the daily series and the 7/30/90-day windows can be built
+ * from the account-metric retention still available in the API.
  */
 export function computeSince(
   lastStoredDay: IsoDate | null,
   today: IsoDate,
 ): IsoDate {
+  if (lastStoredDay === null) return addDays(today, -(FIRST_COLLECT_DAYS - 1));
   const floor = addDays(today, -TRAILING_DAYS);
-  if (lastStoredDay === null) return floor;
   return maxIsoDate(addDays(lastStoredDay, -RECHECK_DAYS), floor);
 }
 

@@ -2,10 +2,33 @@
  * Meta collector: Instagram + Facebook through ONE Graph API client.
  *
  * Graph API version: pinned below (`META_GRAPH_API_VERSION`). v23.0 is the
- * version current when this project's Fase 4 audit was written; bump it
- * deliberately after re-checking the deprecated metrics listed in
+ * version verified against the real accounts (2026-12-15, see
+ * docs/analytics-env-fase4.md "API real verificada"); bump it deliberately
+ * after re-checking the deprecated metrics listed in
  * docs/research/analytics-integraciones.md (never request page_impressions*,
  * page_fans or any demography metric for Facebook: they return invalid-metric).
+ *
+ * Real API facts baked into this provider:
+ * - Instagram `period=day` (no `metric_type`) only accepts `reach`, `viewers`
+ *   and `active_follower_count`/`follower_count`. Everything else
+ *   (`views`, `total_interactions`, `profile_views`, `accounts_engaged`,
+ *   `likes`, `comments`, `shares`, `saves`, `replies`) must be requested with
+ *   `metric_type=total_value&period=day&since&until` and returns ONE total per
+ *   requested window (never a daily series).
+ * - Instagram Insights rejects windows longer than 30 days
+ *   ("There cannot be more than 30 days between since and until"), so every
+ *   request is split into <= 30-day chunks. Additive window metrics are summed
+ *   across chunks; unique-account metrics (reach, accounts_engaged) cannot be
+ *   summed and stay null for windows longer than 30 days.
+ * - Instagram `follower_demographics` only works one breakdown dimension per
+ *   request (combined `age,gender,country,city` returns a 500) and returns
+ *   absolute account counts inside `total_value.breakdowns[].results[]`; shares
+ *   are computed as value / sum(values of that dimension).
+ * - Facebook Page Insights daily series (`page_follows`, `page_daily_follows`,
+ *   `page_media_view`, `page_total_media_view_unique`, `page_post_engagements`,
+ *   `page_actions_post_reactions_total`) work with `period=day`; `metric_type=
+ *   total_value` is answered 200 but without a `total_value`, so Facebook has
+ *   no window-unique reach (null + note).
  *
  * Security:
  * - Every request carries `appsecret_proof = HMAC-SHA256(pageToken, appSecret)`
@@ -16,7 +39,7 @@
  */
 
 import { createHmac } from "node:crypto";
-import { addDays } from "../period";
+import { addDays, previousWindow } from "../period";
 import type {
   DailyMetricRow,
   DemographicKind,
@@ -42,9 +65,28 @@ export const META_GRAPH_API_BASE = `https://graph.facebook.com/${META_GRAPH_API_
 export const META_TIMEOUT_MS = 15_000;
 export const META_RATE_LIMIT_HEADER = "x-business-use-case-usage";
 
-/** Integrity-first message when only daily reach is exposed by the API. */
+/**
+ * Instagram Insights hard limit: "There cannot be more than 30 days (2592000 s)
+ * between since and until". Chunks are 30 calendar days inclusive (29 days +
+ * the final 23:59:59 second = 2 591 999 s).
+ */
+export const META_INSIGHTS_MAX_WINDOW_DAYS = 30;
+
+/** Integrity-first message when the API exposes no unique reach per window. */
 export const META_PERIOD_REACH_UNAVAILABLE =
   "Alcance único por ventana no disponible en la API (solo alcance diario); se almacena null y se muestra —.";
+
+export const INSTAGRAM_PERIOD_REACH_UNAVAILABLE =
+  "Alcance único por ventana no disponible en la API de Instagram; se almacena null y se muestra —.";
+
+export const INSTAGRAM_WINDOW_REACH_LIMIT_NOTE =
+  "Alcance único de Instagram: la API limita las consultas a 30 días, por lo que las ventanas de más de 30 días se almacenan sin alcance (null).";
+
+export const INSTAGRAM_ENGAGEMENT_UNAVAILABLE_NOTE =
+  "Engagement de Instagram no calculable en las ventanas sin alcance o sin interacciones: se almacena null.";
+
+export const META_DEMOGRAPHICS_THRESHOLD_NOTE =
+  "Demografía no disponible: umbral mínimo de 100 seguidores no alcanzado.";
 
 export interface MetaConfig {
   appId: string;
@@ -288,6 +330,84 @@ export function parseInsightsBody(
 }
 
 /**
+ * Parses a `metric_type=total_value` response:
+ * `{ data: [{ name, period, total_value: { value } }] }`.
+ * A metric absent from `data` (or without `total_value.value`) stays `null`:
+ * a failing metric is never reported as 0.
+ */
+export function parseTotalValueBody(
+  body: unknown,
+  metrics: readonly string[],
+): Record<string, number | null> {
+  const result: Record<string, number | null> = {};
+  for (const metric of metrics) result[metric] = null;
+  const data =
+    body && typeof body === "object"
+      ? (body as { data?: unknown }).data
+      : undefined;
+  if (!Array.isArray(data)) return result;
+
+  for (const item of data) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as { name?: unknown; total_value?: unknown };
+    if (typeof record.name !== "string") continue;
+    if (!(record.name in result)) continue;
+    const total = record.total_value;
+    if (typeof total === "number" && Number.isFinite(total)) {
+      result[record.name] = total;
+      continue;
+    }
+    if (!total || typeof total !== "object" || Array.isArray(total)) continue;
+    const value = parseInsightValue((total as { value?: unknown }).value);
+    if (value !== null) result[record.name] = value;
+  }
+  return result;
+}
+
+/**
+ * Splits an inclusive date range into chunks of at most `maxDays` calendar
+ * days. Graph rejects Instagram insights windows longer than 30 days.
+ */
+export function chunkDateRange(
+  since: IsoDate,
+  until: IsoDate,
+  maxDays = META_INSIGHTS_MAX_WINDOW_DAYS,
+): Array<{ from: IsoDate; to: IsoDate }> {
+  if (!Number.isInteger(maxDays) || maxDays < 1) {
+    throw new Error(`Invalid chunk size: ${String(maxDays)}`);
+  }
+  const chunks: Array<{ from: IsoDate; to: IsoDate }> = [];
+  let cursor = since;
+  while (cursor <= until) {
+    const cap = addDays(cursor, maxDays - 1);
+    const to = cap > until ? until : cap;
+    chunks.push({ from: cursor, to });
+    cursor = addDays(to, 1);
+  }
+  return chunks;
+}
+
+/**
+ * Detects metrics whose values are identical (and non-zero) across every
+ * sampled window/chunk: that means the API ignored `since`/`until`, so the
+ * figure cannot be trusted as a period total and must be stored as null.
+ */
+export function detectWindowInsensitiveMetrics(
+  samples: Record<string, readonly number[]>,
+): string[] {
+  const result: string[] = [];
+  for (const [metric, values] of Object.entries(samples)) {
+    const known = values.filter((value) => Number.isFinite(value));
+    if (known.length < 2) continue;
+    const first = known[0];
+    if (first > 0 && known.every((value) => value === first)) {
+      result.push(metric);
+    }
+  }
+  return result.sort();
+}
+
+/**
  * Requests several metrics in one call. If Graph rejects the combined request
  * with a metric-class 400 (one metric unreadable), it falls back to one request
  * per metric and marks the failing metrics `null` — never 0. If every metric
@@ -338,27 +458,52 @@ async function fetchMetricSeries(
   }
 }
 
-async function fetchSingleMetricSeries(
+/**
+ * `metric_type=total_value` variant of `fetchMetricSeries`: one total per
+ * metric, falling back metric-by-metric on a metric-class 400.
+ */
+async function fetchTotalValueMetrics(
   config: MetaConfig,
   ctx: PlatformCollectContext,
   path: string,
-  metric: string,
+  metrics: readonly string[],
   params: Record<string, string>,
   familyLabel: string,
-): Promise<InsightSeries | null> {
+): Promise<Record<string, number | null>> {
   try {
     const body = await requestMetaJson(
       config,
       ctx,
       path,
-      { metric, ...params },
+      { metric: metrics.join(","), ...params },
       familyLabel,
     );
-    const parsed = parseInsightsBody(body, [metric]);
-    return parsed[metric] ?? null;
+    return parseTotalValueBody(body, metrics);
   } catch (error) {
-    if (isMetricError(error)) return null;
-    throw error;
+    if (!isMetricError(error)) throw error;
+    const result: Record<string, number | null> = {};
+    let firstError: unknown = null;
+    let successes = 0;
+    for (const metric of metrics) {
+      try {
+        const body = await requestMetaJson(
+          config,
+          ctx,
+          path,
+          { ...params, metric },
+          familyLabel,
+        );
+        const parsed = parseTotalValueBody(body, [metric]);
+        result[metric] = parsed[metric] ?? null;
+        successes += 1;
+      } catch (inner) {
+        if (!isMetricError(inner)) throw inner;
+        if (firstError === null) firstError = inner;
+        result[metric] = null;
+      }
+    }
+    if (successes === 0 && firstError !== null) throw firstError;
+    return result;
   }
 }
 
@@ -366,6 +511,157 @@ function insightTimeParams(since: IsoDate, until: IsoDate): Record<string, strin
   const sinceTs = Math.floor(Date.parse(`${since}T00:00:00.000Z`) / 1000);
   const untilTs = Math.floor(Date.parse(`${until}T23:59:59.000Z`) / 1000);
   return { since: String(sinceTs), until: String(untilTs) };
+}
+
+/**
+ * Daily series across an arbitrary range, split into <= 30-day chunks and
+ * merged by day. A metric-class failure in one chunk keeps the other chunks.
+ */
+async function fetchMetricSeriesOverRange(
+  config: MetaConfig,
+  ctx: PlatformCollectContext,
+  path: string,
+  metrics: readonly string[],
+  baseParams: Record<string, string>,
+  since: IsoDate,
+  until: IsoDate,
+  familyLabel: string,
+): Promise<Record<string, InsightSeries | null>> {
+  const merged: Record<string, InsightSeries | null> = {};
+  for (const metric of metrics) merged[metric] = null;
+  let firstError: unknown = null;
+  let completedChunks = 0;
+  for (const chunk of chunkDateRange(since, until)) {
+    try {
+      const chunkResult = await fetchMetricSeries(
+        config,
+        ctx,
+        path,
+        metrics,
+        { ...baseParams, ...insightTimeParams(chunk.from, chunk.to) },
+        familyLabel,
+      );
+      completedChunks += 1;
+      for (const metric of metrics) {
+        const series = chunkResult[metric];
+        if (!series || series.size === 0) continue;
+        const target = merged[metric] ?? new Map<IsoDate, number>();
+        for (const [day, value] of series) target.set(day, value);
+        merged[metric] = target;
+      }
+    } catch (error) {
+      if (!isMetricError(error)) throw error;
+      if (firstError === null) firstError = error;
+    }
+  }
+  if (completedChunks === 0 && firstError !== null) throw firstError;
+  return merged;
+}
+
+/**
+ * Single daily series across an arbitrary range (chunked <= 30 days). Returns
+ * `null` when the metric fails in every chunk (e.g. active_follower_count under
+ * the 100-follower threshold).
+ */
+async function fetchSingleMetricSeriesOverRange(
+  config: MetaConfig,
+  ctx: PlatformCollectContext,
+  path: string,
+  metric: string,
+  baseParams: Record<string, string>,
+  since: IsoDate,
+  until: IsoDate,
+  familyLabel: string,
+): Promise<InsightSeries | null> {
+  const merged: InsightSeries = new Map();
+  let anySuccess = false;
+  for (const chunk of chunkDateRange(since, until)) {
+    try {
+      const body = await requestMetaJson(
+        config,
+        ctx,
+        path,
+        { metric, ...baseParams, ...insightTimeParams(chunk.from, chunk.to) },
+        familyLabel,
+      );
+      anySuccess = true;
+      const parsed = parseInsightsBody(body, [metric]);
+      const series = parsed[metric];
+      if (series) {
+        for (const [day, value] of series) merged.set(day, value);
+      }
+    } catch (error) {
+      if (isMetricError(error)) {
+        // Try the remaining chunks; one unreadable chunk does not void the rest.
+        continue;
+      }
+      throw error;
+    }
+  }
+  return anySuccess ? merged : null;
+}
+
+/** Result of a `total_value` query for one window, split into 30-day chunks. */
+export interface TotalValueWindowResult {
+  /** Raw per-chunk values (for the window-semantics check). */
+  chunks: Array<Record<string, number | null>>;
+  /** Sum across chunks; null when the metric is missing in any chunk. */
+  additive: Record<string, number | null>;
+  /** Single-chunk value; null when the window spans more than one chunk. */
+  single: Record<string, number | null>;
+}
+
+async function fetchTotalValueWindow(
+  config: MetaConfig,
+  ctx: PlatformCollectContext,
+  path: string,
+  metrics: readonly string[],
+  from: IsoDate,
+  to: IsoDate,
+  familyLabel: string,
+): Promise<TotalValueWindowResult> {
+  const chunks = chunkDateRange(from, to);
+  const results: Array<Record<string, number | null>> = [];
+  let firstError: unknown = null;
+  let completedChunks = 0;
+  for (const chunk of chunks) {
+    try {
+      const values = await fetchTotalValueMetrics(
+        config,
+        ctx,
+        path,
+        metrics,
+        {
+          period: "day",
+          metric_type: "total_value",
+          ...insightTimeParams(chunk.from, chunk.to),
+        },
+        familyLabel,
+      );
+      results.push(values);
+      completedChunks += 1;
+    } catch (error) {
+      if (!isMetricError(error)) throw error;
+      if (firstError === null) firstError = error;
+      const empty: Record<string, number | null> = {};
+      for (const metric of metrics) empty[metric] = null;
+      results.push(empty);
+    }
+  }
+  if (completedChunks === 0 && firstError !== null) throw firstError;
+
+  const additive: Record<string, number | null> = {};
+  const single: Record<string, number | null> = {};
+  for (const metric of metrics) {
+    const values = results.map((entry) => entry[metric] ?? null);
+    const everyKnown =
+      values.length > 0 && values.every((value): value is number => value !== null);
+    additive[metric] = everyKnown
+      ? (values as number[]).reduce((sum, value) => sum + value, 0)
+      : null;
+    single[metric] = values.length === 1 ? values[0] : null;
+  }
+  return { chunks: results, additive, single };
 }
 
 function sumSeriesInWindow(
@@ -408,25 +704,43 @@ function datesInRange(dates: Iterable<IsoDate>, since: IsoDate, today: IsoDate):
 // Instagram
 // ---------------------------------------------------------------------------
 
-export const INSTAGRAM_DAILY_METRICS = [
+/** Daily series metrics that work with `period=day` and no `metric_type`. */
+export const INSTAGRAM_DAILY_METRICS = ["reach", "viewers"] as const;
+
+/** Metrics that ONLY work with `metric_type=total_value` (one total/window). */
+export const INSTAGRAM_TOTAL_VALUE_METRICS = [
   "views",
-  "reach",
-  "profile_views",
   "total_interactions",
+  "profile_views",
+  "accounts_engaged",
   "likes",
   "comments",
   "shares",
-  "saved",
+  "saves",
+  "replies",
 ] as const;
 
-const INSTAGRAM_EXTRA_METRICS = [
-  "total_interactions",
-  "likes",
-  "comments",
-  "shares",
-  "saved",
-  "profile_views",
-] as const;
+/** Graph metric name -> stored extras key (availability.ts metric ids). */
+export const INSTAGRAM_TOTAL_VALUE_KEYS: Record<string, string> = {
+  views: "views",
+  total_interactions: "interactions",
+  profile_views: "profileVisits",
+  accounts_engaged: "accountsEngaged",
+  likes: "likes",
+  comments: "comments",
+  shares: "shares",
+  saves: "saves",
+  replies: "replies",
+};
+
+/**
+ * Unique-account metrics: they cannot be summed across 30-day chunks, so they
+ * are stored only for windows that fit in a single request (<= 30 days).
+ */
+const INSTAGRAM_UNIQUE_METRICS = new Set(["reach", "accounts_engaged"]);
+
+/** Caption-derived title cap (single line, ellipsis on overflow). */
+export const META_POST_TITLE_MAX_LENGTH = 120;
 
 function mapInstagramType(mediaType: string, productType: string): PostType {
   const media = mediaType.toUpperCase();
@@ -445,6 +759,21 @@ function firstNumber(...values: unknown[]): number | null {
     if (typeof value === "number" && Number.isFinite(value)) return value;
   }
   return null;
+}
+
+/**
+ * Title from an Instagram caption: collapsed to a single line and truncated.
+ * Raw caption text only (no invented names).
+ */
+export function captionToTitle(caption: unknown): string | null {
+  if (typeof caption !== "string") return null;
+  const collapsed = caption.replace(/\s+/g, " ").trim();
+  if (collapsed.length === 0) return null;
+  if (collapsed.length <= META_POST_TITLE_MAX_LENGTH) return collapsed;
+  const cut = collapsed.slice(0, META_POST_TITLE_MAX_LENGTH - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  const base = lastSpace > 40 ? cut.slice(0, lastSpace) : cut;
+  return `${base.trimEnd()}…`;
 }
 
 function instagramViewsFromMedia(item: Record<string, unknown>): number | null {
@@ -479,10 +808,6 @@ export function mapInstagramMediaToPost(
     typeof item.media_type === "string" ? item.media_type : "",
     typeof item.media_product_type === "string" ? item.media_product_type : "",
   );
-  const caption =
-    typeof item.caption === "string" && item.caption.trim().length > 0
-      ? item.caption.trim()
-      : null;
   const likes = firstNumber(item.like_count);
   const comments = firstNumber(item.comments_count);
   const views = instagramViewsFromMedia(item);
@@ -494,7 +819,7 @@ export function mapInstagramMediaToPost(
     platform: "instagram",
     postId: id,
     type,
-    title: caption,
+    title: captionToTitle(item.caption),
     publishedAt,
     thumbnailUrl:
       typeof item.thumbnail_url === "string" && item.thumbnail_url.length > 0
@@ -510,10 +835,13 @@ export function mapInstagramMediaToPost(
 }
 
 /**
- * Parses `follower_demographics` breakdowns. Meta returns percentages (0..100)
- * inside `total_value.breakdowns[]`; with several dimensions we marginalise
- * each dimension (sum the shares sharing the same value) without renormalising.
- * Shares are stored as 0..1.
+ * Parses `follower_demographics` breakdowns. The real API (verified 2026-12-15)
+ * returns ABSOLUTE account counts inside `total_value.breakdowns[].results[]`
+ * (`{ dimension_values: ["18-24"], value: 37384 }`). For each dimension the
+ * share is `value / sum(values of that dimension)`; labels are kept exactly as
+ * returned (raw codes such as `F`, `M`, `ES`, `Sabadell, Cataluña`). With a
+ * cross-tabulated breakdown (several `dimension_keys`) each dimension is
+ * marginalised by summing its counts across the other dimensions.
  */
 export function parseFollowerDemographics(body: unknown): DemographicRow[] {
   const rows: DemographicRow[] = [];
@@ -522,13 +850,6 @@ export function parseFollowerDemographics(body: unknown): DemographicRow[] {
       ? (body as { data?: unknown }).data
       : undefined;
   if (!Array.isArray(data)) return rows;
-  const item = data.find(
-    (entry) =>
-      entry &&
-      typeof entry === "object" &&
-      (entry as { name?: unknown }).name === "follower_demographics",
-  ) ?? data[0];
-  if (!item || typeof item !== "object") return rows;
 
   const kindMap: Record<string, DemographicKind> = {
     age: "age",
@@ -536,45 +857,65 @@ export function parseFollowerDemographics(body: unknown): DemographicRow[] {
     country: "country",
     city: "city",
   };
-  const buckets = new Map<string, { kind: DemographicKind; label: string; share: number }>();
-  const breakdowns = (item as { total_value?: { breakdowns?: unknown } }).total_value
-    ?.breakdowns;
-  if (!Array.isArray(breakdowns)) return rows;
 
-  for (const breakdown of breakdowns) {
-    if (!breakdown || typeof breakdown !== "object") continue;
-    const record = breakdown as { dimension_keys?: unknown; results?: unknown };
-    const keys = Array.isArray(record.dimension_keys)
-      ? record.dimension_keys.map(String)
-      : [];
-    const results = Array.isArray(record.results) ? record.results : [];
-    for (const result of results) {
-      if (!result || typeof result !== "object") continue;
-      const entry = result as { dimension_values?: unknown; value?: unknown };
-      const values = Array.isArray(entry.dimension_values)
-        ? entry.dimension_values.map(String)
+  // kind -> label -> count (insertion order preserved)
+  const counts = new Map<DemographicKind, Map<string, number>>();
+  const items = data.filter(
+    (entry) =>
+      entry &&
+      typeof entry === "object" &&
+      (entry as { name?: unknown }).name === "follower_demographics",
+  );
+  const sources = items.length > 0 ? items : data;
+
+  for (const item of sources) {
+    if (!item || typeof item !== "object") continue;
+    const breakdowns = (item as { total_value?: { breakdowns?: unknown } }).total_value
+      ?.breakdowns;
+    if (!Array.isArray(breakdowns)) continue;
+
+    for (const breakdown of breakdowns) {
+      if (!breakdown || typeof breakdown !== "object") continue;
+      const record = breakdown as { dimension_keys?: unknown; results?: unknown };
+      const keys = Array.isArray(record.dimension_keys)
+        ? record.dimension_keys.map(String)
         : [];
-      const value = parseInsightValue(entry.value);
-      if (value === null || value <= 0) continue;
-      for (let index = 0; index < keys.length; index += 1) {
-        const kind = kindMap[keys[index].toLowerCase()];
-        const label = values[index];
-        if (!kind || !label) continue;
-        const key = `${kind}|${label}`;
-        const current = buckets.get(key);
-        if (current) current.share += value / 100;
-        else buckets.set(key, { kind, label, share: value / 100 });
+      const results = Array.isArray(record.results) ? record.results : [];
+      for (const result of results) {
+        if (!result || typeof result !== "object") continue;
+        const entry = result as { dimension_values?: unknown; value?: unknown };
+        const values = Array.isArray(entry.dimension_values)
+          ? entry.dimension_values.map(String)
+          : [];
+        const value = parseInsightValue(entry.value);
+        if (value === null || value <= 0) continue;
+        for (let index = 0; index < keys.length; index += 1) {
+          const kind = kindMap[keys[index].toLowerCase()];
+          const label = values[index];
+          if (!kind || !label) continue;
+          let bucket = counts.get(kind);
+          if (!bucket) {
+            bucket = new Map();
+            counts.set(kind, bucket);
+          }
+          bucket.set(label, (bucket.get(label) ?? 0) + value);
+        }
       }
     }
   }
 
-  for (const bucket of buckets.values()) {
-    rows.push({
-      platform: "instagram",
-      kind: bucket.kind,
-      label: bucket.label,
-      share: bucket.share,
-    });
+  for (const [kind, bucket] of counts) {
+    let total = 0;
+    for (const value of bucket.values()) total += value;
+    if (total <= 0) continue;
+    for (const [label, value] of bucket) {
+      rows.push({
+        platform: "instagram",
+        kind,
+        label,
+        share: value / total,
+      });
+    }
   }
   return rows;
 }
@@ -587,47 +928,72 @@ function isDemographicsUnavailable(error: unknown): boolean {
   );
 }
 
+/**
+ * One request per dimension: the real API answers 500 when several
+ * breakdown dimensions are requested together, and answers 200 with
+ * `total_value.breakdowns[]` for each single dimension.
+ */
+const INSTAGRAM_DEMOGRAPHIC_BREAKDOWNS: readonly string[] = [
+  "age",
+  "gender",
+  "country",
+  "city",
+];
+
 async function fetchInstagramDemographics(
   config: MetaConfig,
   ctx: PlatformCollectContext,
-): Promise<{ rows: DemographicRow[]; note: string | null }> {
-  try {
-    const body = await requestMetaJson(
-      config,
-      ctx,
-      `/${config.igUserId}/insights`,
-      {
-        metric: "follower_demographics",
-        breakdown: "age,gender,country,city",
-        timeframe: "last_30_days",
-        timezone: "Europe/Madrid",
-      },
-      "Instagram",
-    );
-    const rows = parseFollowerDemographics(body);
-    if (rows.length === 0) {
-      return {
-        rows: [],
-        note: "Demografía no disponible (sin datos o umbral de 100 seguidores no alcanzado).",
-      };
+): Promise<{ rows: DemographicRow[]; notes: string[] }> {
+  const rows: DemographicRow[] = [];
+  const notes: string[] = [];
+  const failed: string[] = [];
+  let thresholdOnly = true;
+  let lastFailureMessage = "";
+
+  for (const breakdown of INSTAGRAM_DEMOGRAPHIC_BREAKDOWNS) {
+    try {
+      const body = await requestMetaJson(
+        config,
+        ctx,
+        `/${config.igUserId}/insights`,
+        {
+          metric: "follower_demographics",
+          period: "lifetime",
+          metric_type: "total_value",
+          breakdown,
+          timeframe: "last_30_days",
+        },
+        "Instagram",
+      );
+      rows.push(...parseFollowerDemographics(body));
+    } catch (error) {
+      if (isAuthError(error)) throw error;
+      if (!(error instanceof MetaApiError)) throw error;
+      failed.push(breakdown);
+      lastFailureMessage = (error as MetaApiError).message;
+      if (!isDemographicsUnavailable(error)) thresholdOnly = false;
     }
-    return { rows, note: null };
-  } catch (error) {
-    if (isAuthError(error)) throw error;
-    if (isDemographicsUnavailable(error)) {
-      return {
-        rows: [],
-        note: "Demografía no disponible: umbral mínimo de 100 seguidores no alcanzado.",
-      };
-    }
-    if (error instanceof MetaApiError) {
-      return {
-        rows: [],
-        note: `Demografía no disponible (${error.message}).`,
-      };
-    }
-    throw error;
   }
+
+  if (failed.length > 0) {
+    if (thresholdOnly && rows.length === 0) {
+      notes.push(META_DEMOGRAPHICS_THRESHOLD_NOTE);
+    } else if (thresholdOnly) {
+      notes.push(
+        `${META_DEMOGRAPHICS_THRESHOLD_NOTE} Dimensiones no disponibles: ${failed.join(", ")}.`,
+      );
+    } else {
+      notes.push(
+        `Demografía incompleta (${failed.join(", ")}): ${lastFailureMessage}.`,
+      );
+    }
+  } else if (rows.length === 0) {
+    notes.push(
+      "Demografía no disponible (sin datos o umbral de 100 seguidores no alcanzado).",
+    );
+  }
+
+  return { rows, notes };
 }
 
 export async function collectInstagram(
@@ -637,25 +1003,31 @@ export async function collectInstagram(
   const config = readMetaConfig(env);
   const collection = emptyCollection();
   const { igUserId } = config;
-  const timeParams = insightTimeParams(ctx.since, ctx.today);
 
-  // 1) Daily account insights (per-metric errors become null, never 0).
-  const dailyInsights = await fetchMetricSeries(
+  // 1) Daily series (period=day, no metric_type): only reach and viewers work.
+  //    Windows are chunked to <= 30 days (Graph hard limit); on a first
+  //    collection ctx.since may be 90 days back.
+  const dailyInsights = await fetchMetricSeriesOverRange(
     config,
     ctx,
     `/${igUserId}/insights`,
     INSTAGRAM_DAILY_METRICS,
-    { period: "day", ...timeParams },
+    { period: "day" },
+    ctx.since,
+    ctx.today,
     "Instagram",
   );
 
-  // 2) Followers: daily `active_follower_count` when available, else snapshot.
-  const activeFollowers = await fetchSingleMetricSeries(
+  // 2) Followers: daily `active_follower_count` (cumulative total per day) when
+  //    available, else the current `followers_count` snapshot for today.
+  const activeFollowers = await fetchSingleMetricSeriesOverRange(
     config,
     ctx,
     `/${igUserId}/insights`,
     "active_follower_count",
-    { period: "day", ...timeParams },
+    { period: "day" },
+    ctx.since,
+    ctx.today,
     "Instagram",
   );
   let followerSnapshot: number | null = null;
@@ -719,7 +1091,8 @@ export async function collectInstagram(
     postsByDate.set(post.publishedAt, (postsByDate.get(post.publishedAt) ?? 0) + 1);
   }
 
-  // 4) Daily rows for [since, today].
+  // 4) Daily rows for [since, today]. Instagram gives NO daily views series
+  //    (views only exists as a window total_value), so `views` stays null.
   const insightDates = new Set<IsoDate>();
   for (const series of Object.values(dailyInsights)) {
     if (!series) continue;
@@ -747,71 +1120,132 @@ export async function collectInstagram(
       platform: "instagram",
       day,
       followers,
-      views: seriesValue("views"),
+      views: null,
       reach: seriesValue("reach"),
       posts: postsByDate.get(day) ?? 0,
       extras: {
-        interactions: seriesValue("total_interactions"),
-        likes: seriesValue("likes"),
-        comments: seriesValue("comments"),
-        shares: seriesValue("shares"),
-        saves: seriesValue("saved"),
-        profileVisits: seriesValue("profile_views"),
+        viewers: seriesValue("viewers"),
       },
     };
   });
   collection.daily = dailyRows;
 
-  // 5) Period reach: the API only exposes daily uniques -> null + note.
-  collection.periodReach = reachRowsUnavailable("instagram", ctx.windows);
-  collection.notes.push(META_PERIOD_REACH_UNAVAILABLE);
-
-  // 6) Period extras per exact window (additive counts only).
+  // 5) Period total_value queries for every preset window AND its previous
+  //    window (same length immediately before), so variations are computable.
+  const targets: Array<{ from: IsoDate; to: IsoDate }> = [];
   for (const window of ctx.windows) {
-    const windowInsights = await fetchMetricSeries(
+    targets.push({ from: window.from, to: window.to });
+    const previous = previousWindow(window);
+    targets.push({ from: previous.from, to: previous.to });
+  }
+  const queryMetrics = [...INSTAGRAM_TOTAL_VALUE_METRICS, "reach"];
+  const windowResults: Array<{
+    from: IsoDate;
+    to: IsoDate;
+    result: TotalValueWindowResult;
+  }> = [];
+  const samples: Record<string, number[]> = {};
+  for (const target of targets) {
+    const result = await fetchTotalValueWindow(
       config,
       ctx,
       `/${igUserId}/insights`,
-      INSTAGRAM_EXTRA_METRICS,
-      {
-        period: "day",
-        ...insightTimeParams(window.from, window.to),
-      },
+      queryMetrics,
+      target.from,
+      target.to,
       "Instagram",
     );
-    collection.periodExtras.push({
+    for (const chunkValues of result.chunks) {
+      for (const [metric, value] of Object.entries(chunkValues)) {
+        if (value === null) continue;
+        (samples[metric] ??= []).push(value);
+      }
+    }
+    windowResults.push({ ...target, result });
+  }
+
+  // Window-semantics guard: if a metric returns the same non-zero value for
+  // every window/chunk the API ignored since/until -> discard it (null + note).
+  const insensitive = new Set(detectWindowInsensitiveMetrics(samples));
+  if (insensitive.size > 0) {
+    const keys = [...insensitive]
+      .map((metric) => INSTAGRAM_TOTAL_VALUE_KEYS[metric] ?? metric)
+      .sort();
+    collection.notes.push(
+      `La API de Instagram devuelve el mismo valor para ventanas de distinta duración en: ${keys.join(", ")}. Se almacena null porque la métrica no respeta since/until.`,
+    );
+  }
+
+  const reachRows: PeriodReachRow[] = [];
+  const extrasRows: PeriodExtrasRow[] = [];
+  let reachLimitedByChunks = false;
+  let engagementMissing = false;
+
+  for (const entry of windowResults) {
+    const { result } = entry;
+    const chunkCount = result.chunks.length;
+
+    let reach: number | null;
+    if (insensitive.has("reach")) {
+      reach = null;
+    } else if (chunkCount > 1) {
+      // Unique accounts cannot be summed across 30-day chunks.
+      reach = null;
+      reachLimitedByChunks = true;
+    } else {
+      reach = result.single.reach ?? null;
+    }
+    reachRows.push({
       platform: "instagram",
-      fromDate: window.from,
-      toDate: window.to,
-      extras: {
-        interactions: sumSeriesInWindow(
-          windowInsights["total_interactions"],
-          window.from,
-          window.to,
-        ),
-        likes: sumSeriesInWindow(windowInsights.likes, window.from, window.to),
-        comments: sumSeriesInWindow(
-          windowInsights.comments,
-          window.from,
-          window.to,
-        ),
-        shares: sumSeriesInWindow(windowInsights.shares, window.from, window.to),
-        saves: sumSeriesInWindow(windowInsights.saved, window.from, window.to),
-        profileVisits: sumSeriesInWindow(
-          windowInsights["profile_views"],
-          window.from,
-          window.to,
-        ),
-        // Reach is null for every window -> engagement rate is not computable.
-        engagementRate: null,
-      },
+      fromDate: entry.from,
+      toDate: entry.to,
+      reach,
+    });
+
+    const extras: Record<string, number | null> = {};
+    for (const metric of INSTAGRAM_TOTAL_VALUE_METRICS) {
+      const key = INSTAGRAM_TOTAL_VALUE_KEYS[metric];
+      if (insensitive.has(metric)) {
+        extras[key] = null;
+      } else if (INSTAGRAM_UNIQUE_METRICS.has(metric)) {
+        extras[key] = chunkCount > 1 ? null : result.single[metric] ?? null;
+      } else {
+        extras[key] = result.additive[metric] ?? null;
+      }
+    }
+    const interactions = extras.interactions ?? null;
+    const engagementRate =
+      interactions !== null && reach !== null && reach > 0
+        ? (interactions / reach) * 100
+        : null;
+    if (engagementRate === null) engagementMissing = true;
+    extras.engagementRate = engagementRate;
+
+    extrasRows.push({
+      platform: "instagram",
+      fromDate: entry.from,
+      toDate: entry.to,
+      extras,
     });
   }
 
-  // 7) Demographics (threshold errors are stored as not-available notes).
+  collection.periodReach = reachRows;
+  collection.periodExtras = extrasRows;
+
+  const anyReach = reachRows.some((row) => row.reach !== null);
+  if (!anyReach) {
+    collection.notes.push(INSTAGRAM_PERIOD_REACH_UNAVAILABLE);
+  } else if (reachLimitedByChunks) {
+    collection.notes.push(INSTAGRAM_WINDOW_REACH_LIMIT_NOTE);
+  }
+  if (engagementMissing) {
+    collection.notes.push(INSTAGRAM_ENGAGEMENT_UNAVAILABLE_NOTE);
+  }
+
+  // 6) Demographics (one breakdown per request; threshold errors are notes).
   const demographics = await fetchInstagramDemographics(config, ctx);
   collection.demographics = demographics.rows;
-  if (demographics.note) collection.notes.push(demographics.note);
+  collection.notes.push(...demographics.notes);
 
   return collection;
 }
@@ -836,11 +1270,12 @@ export interface NormalizedFollowerSeries {
 }
 
 /**
- * `page_follows` is expected to return the cumulative follower total per day.
- * If the values are clearly deltas (every value far below the last known total
- * before the refetched window), they are accumulated from that baseline.
- * Without a baseline the series is interpreted as totals (documented
- * assumption, also reported in the status notes when deltas are detected).
+ * `page_follows` returns the cumulative follower total per day (verified
+ * 2026-12-15: 124829 ... 125018 over 7 days). If the values are clearly deltas
+ * (every value far below the last known total before the refetched window),
+ * they are accumulated from that baseline. Without a baseline the series is
+ * interpreted as totals (documented assumption, also reported in the status
+ * notes when deltas are detected).
  */
 export function normalizePageFollowSeries(
   series: InsightSeries | null,
@@ -895,15 +1330,11 @@ export function mapFacebookPostToPost(
     if (permalink.includes("/reel/")) type = "reel";
     else if (permalink.includes("/videos/")) type = "video";
   }
-  const message =
-    typeof item.message === "string" && item.message.trim().length > 0
-      ? item.message.trim()
-      : null;
   return {
     platform: "facebook",
     postId: id,
     type,
-    title: message,
+    title: captionToTitle(item.message),
     publishedAt,
     thumbnailUrl:
       typeof item.full_picture === "string" && item.full_picture.length > 0
@@ -1016,6 +1447,8 @@ export async function collectFacebook(
     };
   });
 
+  // Facebook answers metric_type=total_value with 200 but no `total_value`
+  // (verified 2026-12-15), so there is no window-unique reach: null + note.
   collection.periodReach = reachRowsUnavailable("facebook", ctx.windows);
   collection.notes.push(META_PERIOD_REACH_UNAVAILABLE);
 
@@ -1069,4 +1502,3 @@ function sumKnownNumbers(values: (number | null)[]): number | null {
   );
   return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
 }
-

@@ -33,7 +33,10 @@ export interface CollectWindow {
 export interface PlatformCollectContext {
   /** Today in Europe/Madrid, `YYYY-MM-DD`. */
   today: IsoDate;
-  /** First day to (re)fetch: max(last stored day - 2, today - 3d). */
+  /**
+   * First day to (re)fetch: `today - 89` on a first collection (90-day
+   * backfill), else `max(last stored day - 2, today - 3d)`.
+   */
   since: IsoDate;
   /** Preset windows ending today: 7, 30 and 90 days. */
   windows: readonly CollectWindow[];

@@ -318,6 +318,112 @@ describe("demo dataset and view", () => {
     expect(instagram?.growthPct).toBeNull();
   });
 
+  test("instagram views come from the exact-window extras when the daily series has none", () => {
+    const period = buildPresetPeriod("30d", TODAY);
+    const previous = previousWindow(period);
+    const dailyLess: AnalyticsDataset = {
+      ...dataset,
+      series: {
+        ...dataset.series,
+        instagram: {
+          ...dataset.series.instagram,
+          days: dataset.series.instagram.days.map((point) => ({
+            ...point,
+            views: null,
+          })),
+        },
+      },
+    };
+    function withWindowViews(
+      current: number | null,
+      prev: number | null,
+    ): AnalyticsDataset {
+      const original = dataset.extras.instagram;
+      return {
+        ...dailyLess,
+        extras: {
+          ...dailyLess.extras,
+          instagram: (from, to) => {
+            const extras: Record<string, number | null> = {
+              ...original(from, to),
+            };
+            if (from === period.from && to === period.to) {
+              extras.views = current;
+            } else if (from === previous.from && to === previous.to) {
+              extras.views = prev;
+            } else {
+              extras.views = null;
+            }
+            return extras;
+          },
+        },
+      };
+    }
+
+    // Daily series null + window extras present -> row, card and detail use it.
+    const view = buildDashboardView(withWindowViews(12000, 9000), period);
+    const instagram = view.platforms.find((row) => row.platform === "instagram");
+    expect(instagram?.views.value).toBe(12000);
+    expect(instagram?.views.previousValue).toBe(9000);
+    expect(instagram?.views.variationPct).toBeCloseTo(
+      ((12000 - 9000) / 9000) * 100,
+      6,
+    );
+    expect(instagram?.views.partial).toBeUndefined();
+    expect(instagram?.views.note).toMatch(/total_value/);
+
+    const viewsCard = view.summary.find((card) => card.id === "views");
+    const otherVideoRows = view.platforms.filter(
+      (row) => row.platform !== "instagram" && row.platform !== "spotify",
+    );
+    const expectedCurrent =
+      otherVideoRows.reduce((sum, row) => sum + (row.views.value ?? 0), 0) + 12000;
+    const expectedPrevious =
+      otherVideoRows.reduce((sum, row) => sum + (row.views.previousValue ?? 0), 0) +
+      9000;
+    expect(viewsCard?.value.value).toBe(expectedCurrent);
+    expect(viewsCard?.value.previousValue).toBe(expectedPrevious);
+    expect(viewsCard?.value.variationPct).toBeCloseTo(
+      pctChange(expectedCurrent, expectedPrevious) ?? 0,
+      6,
+    );
+    expect(viewsCard?.value.note).toMatch(/total_value/);
+    // Spotify audio plays stay separated from video views.
+    const spotify = view.platforms.find((row) => row.platform === "spotify");
+    expect(viewsCard?.secondary?.value).toBe(spotify?.views.value ?? -1);
+
+    const detailViews = view.details.instagram.headline.find(
+      (metric) => metric.id === "views",
+    );
+    expect(detailViews?.value).toBe(12000);
+    // The daily views chart stays empty for Instagram (honest: no daily series).
+    const chartSeries = view.charts.views.datasets.find(
+      (entry) => entry.id === "instagram",
+    );
+    expect(chartSeries?.data.every((value) => value === null)).toBe(true);
+
+    // Both daily series and window extras missing -> null as before.
+    const missing = buildDashboardView(withWindowViews(null, null), period);
+    const missingRow = missing.platforms.find(
+      (row) => row.platform === "instagram",
+    );
+    expect(missingRow?.views.value).toBeNull();
+    expect(missingRow?.views.previousValue).toBeNull();
+    expect(missingRow?.views.variationPct).toBeNull();
+    expect(missingRow?.views.unavailableReason).toBeTruthy();
+    const missingCard = missing.summary.find((card) => card.id === "views");
+    const otherMissingRows = missing.platforms.filter(
+      (row) => row.platform !== "instagram" && row.platform !== "spotify",
+    );
+    expect(missingCard?.value.value).toBe(
+      otherMissingRows.reduce((sum, row) => sum + (row.views.value ?? 0), 0),
+    );
+    expect(
+      missing.details.instagram.headline.find((metric) => metric.id === "views")
+        ?.value,
+    ).toBeNull();
+  });
+
   test("empty dataset shows absence instead of zeros", () => {
     const view = buildDashboardView(
       buildEmptyDataset(TODAY),
