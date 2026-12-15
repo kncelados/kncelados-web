@@ -12,7 +12,7 @@ import FooterNotes from "@/components/analytics/FooterNotes.astro";
 import { getDashboardView } from "@/lib/analytics/index";
 import { safeJsonForScript } from "@/lib/analytics/ui";
 
-const view = getDashboardView(Astro.url.searchParams);
+const view = await getDashboardView(Astro.url.searchParams);
 const subtitle = `${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
 const chartData = safeJsonForScript({
   followers: view.charts.followers,

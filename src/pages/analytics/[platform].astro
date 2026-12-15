@@ -30,7 +30,7 @@ if (!isPlatformId(platformParam)) {
 
 const platform = platformParam;
 const definition = getPlatform(platform);
-const view = getDashboardView(Astro.url.searchParams);
+const view = await getDashboardView(Astro.url.searchParams);
 const detail = view.details[platform];
 const status = detail.status;
 const empty = isPlatformEmpty(detail);
