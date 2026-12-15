@@ -571,3 +571,15 @@ L4 (corrección, 2026-12-15): «contraseña incorrecta» en local con el `.env` 
 - Causa: Vite expande los signos `$` de los ficheros de entorno. El hash `$2b$12$…` llega a `import.meta.env` mutilado (46 caracteres, sin `$2b$12$`), bcrypt falla y el login respondía 401 «Contraseña incorrecta». Comprobado con `vite.loadEnv` sobre el `.env` real (longitud 46, 2 signos `$`) frente a `dotenv.parse` (60 caracteres, válido).
 - Corrección: `normalizePasswordHash()` en `src/lib/analytics/auth.ts` acepta bcrypt en claro, con `$` escapados (`\$`), en base64url o entre comillas; un valor sin hash bcrypt válido hace que la configuración sea inválida (503 «no configurado», nunca 401). El script imprime el hash en base64url (sin `$`) y el bcrypt de referencia como comentario. Tests nuevos en `src/lib/analytics/auth-hash.test.ts` (79 tests en total).
 - Acción del usuario: reejecutar `bun run analytics:password` con la misma contraseña, sustituir la línea `ANALYTICS_PASSWORD_HASH` del `.env` por la nueva (base64url) y reiniciar `bun run dev`.
+
+## Tasks (Fase 4 — añadidas el 2026-12-15 tras la decisión del usuario)
+
+| ID | Tarea | Specs | Ruta | Commit | Estado |
+|---|---|---|---|---|---|
+| T13 | Base de datos y lectura: esquema Supabase (métricas diarias, publicaciones, demografía, alcance por periodo, estado), cliente de almacenamiento y `loadDataset` leyendo de Supabase en producción | S13, S14 | writer F4a | pendiente | pendiente |
+| T14 | Colectores diarios: cliente Meta (Instagram + Facebook Graph), cliente YouTube (Data + Analytics + Reporting), renovación de tokens, reintentos, aislado de errores por plataforma | S12, S13 | writer F4b | pendiente | pendiente |
+| T15 | Endpoint de cron `POST /api/cron/analytics` protegido con `CRON_SECRET`: colecta diaria, upsert idempotente, refresco de los últimos 3 días, actualización de estado por plataforma | S13 | writer F4b | pendiente | pendiente |
+| T16 | Importación manual CSV (Spotify y lo que no dé API): utilidad privada de administración inaccesible para la agencia | S12, S13 | pendiente | pendiente | pendiente |
+| T17 | TikTok (Business Accounts API) y programación del cron en Vercel, pruebas de producción y desactivación de la demo | S12, S13, S15 | pendiente | pendiente | pendiente |
+
+L5 (2026-12-15): el usuario arranca la Fase 4 («conectamos las redes»). Orden acordado: Supabase y Meta (Instagram + Facebook) primero; YouTube después; TikTok y Spotify al final (TikTok requiere revisión de TikTok; Spotify solo CSV).
