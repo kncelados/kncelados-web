@@ -20,10 +20,12 @@ import { videos } from "@/lib/mystery";
         id="search-form"
         class="bg-knc-blue flex w-full max-w-lg items-center gap-2 rounded-lg border border-neutral-50/10 p-2"
       >
+        <label for="mystery-search" class="sr-only">Buscar soluciones por título</label>
         <input
+          id="mystery-search"
           type="search"
           placeholder="Buscar por título"
-          class="bg-knc-blue w-full p-2 text-center outline-0"
+          class="bg-knc-blue w-full p-2 text-center"
         />
       </form>
     </search>

@@ -34,23 +34,23 @@ const brands = [
 <section class="flex w-full flex-col items-center gap-10 bg-knc-600 px-6 py-20 text-dark-950 lg:gap-14 lg:py-32">
   <div class="flex w-full max-w-3xl flex-col items-center gap-3">
     <h2 class="text-center text-3xl lg:text-5xl">
-      METE TU <span class="text-dark-50">MARCA</span><br />EN LA CONVERSACIÓN
+      METE TU <span class="text-dark-50">MARCA</span>{" "}<br />EN LA CONVERSACIÓN
     </h2>
 
-    <p class="max-w-2xl text-center font-sans text-lg text-dark-950/85 lg:text-2xl">
+    <p class="max-w-2xl text-center font-sans text-lg text-dark-50 lg:text-2xl">
       Colaboramos con <span class="font-bold">marcas</span> que entienden que
       el humor mueve masas.
     </p>
   </div>
 
   <div class="flex w-full flex-col items-center gap-8 lg:gap-10">
-    <h3 class="-rotate-3 text-2xl pt-8 text-dark-50 lg:text-3xl">
+    <h3 class="text-2xl pt-8 text-dark-50 lg:text-3xl">
       SERÍA<span class="line-through decoration-dark-950 relative">
         &nbsp;IMPOSIBLE&nbsp;
       </span>SIN
     </h3>
 
-    <div class="relative left-1/2 w-screen -translate-x-1/2 overflow-hidden">
+    <div class="relative -mx-6 w-[calc(100%+3rem)] overflow-x-clip">
       <div class="flex gap-4 shrink-0 animate-marquee">
         {brands.map((brand) => (
           <a
@@ -94,7 +94,7 @@ const brands = [
     href="/contacto"
     label="Hablemos"
     bgColor="bg-dark-950"
-    textColor="text-knc-600"
+    textColor="text-knc-400"
     icon={ArrowRight}
   />
 </section>

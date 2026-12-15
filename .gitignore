@@ -40,3 +40,7 @@ telegram_ask_result_*.txt
 
 # pipeline de datos del INE: la base y la caché se regeneran con datos/fetch.py
 datos/data/
+
+# taste-skill scratch (checker profiles, screenshots)
+.taste-skill/
+shots/

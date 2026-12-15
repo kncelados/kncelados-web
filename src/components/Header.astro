@@ -31,6 +31,7 @@ const socials = [
   <a
     href="/"
     id="header-logo"
+    aria-label="Kncelados — inicio"
     class="header-logo hover:rotate-360 transition-transform duration-500"
   >
     <EmptiedLogo class="size-18 text-knc-600" />
@@ -38,14 +39,14 @@ const socials = [
 
   <button
     id="menu-btn"
-    class="cursor-pointer text-xl z-10 rotate-3 hover:rotate-6 hover:scale-110 transition-transform"
+    class="cursor-pointer text-xl z-10 inline-flex min-h-11 items-center justify-center px-2 -mr-2"
     aria-expanded="false"
     aria-controls="menu-modal"
     aria-label="Abrir menú"
   >
-    <span id="menu-bracket-l" class="text-knc-600">[</span>
+    <span id="menu-bracket-l" class="text-knc-500">[</span>
     <span id="menu-btn-text">menu</span>
-    <span id="menu-bracket-r" class="text-knc-600">]</span>
+    <span id="menu-bracket-r" class="text-knc-500">]</span>
   </button>
 </header>
 
@@ -145,8 +146,8 @@ const socials = [
       btn.classList.add("z-40");
       headerLogo?.classList.add("no-shadow");
       btnText.textContent = "X";
-      bracketL.classList.replace("text-knc-600", "text-dark-950");
-      bracketR.classList.replace("text-knc-600", "text-dark-950");
+      bracketL.classList.replace("text-knc-500", "text-dark-950");
+      bracketR.classList.replace("text-knc-500", "text-dark-950");
       headerLogoImg?.classList.replace("text-knc-600", "text-dark-950");
       btn.setAttribute("aria-expanded", "true");
       btn.setAttribute("aria-label", "Cerrar menú");
@@ -171,8 +172,8 @@ const socials = [
       btn.classList.remove("z-40");
       headerLogo?.classList.remove("no-shadow");
       btnText.textContent = "menu";
-      bracketL.classList.replace("text-dark-950", "text-knc-600");
-      bracketR.classList.replace("text-dark-950", "text-knc-600");
+      bracketL.classList.replace("text-dark-950", "text-knc-500");
+      bracketR.classList.replace("text-dark-950", "text-knc-500");
       headerLogoImg?.classList.replace("text-dark-950", "text-knc-600");
       btn.setAttribute("aria-expanded", "false");
       btn.setAttribute("aria-label", "Abrir menú");

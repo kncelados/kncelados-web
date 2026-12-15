@@ -76,6 +76,7 @@ const canonical = new URL(Astro.url.pathname, SITE).href;
   <slot name="head" />
 
   <body>
+    <a href="#main" class="skip-link">Saltar al contenido</a>
     <video
       src={bgTexture}
       autoplay
@@ -87,7 +88,9 @@ const canonical = new URL(Astro.url.pathname, SITE).href;
       class="pointer-events-none fixed inset-0 z-[70] size-full object-cover opacity-25 mix-blend-multiply"
     />
     <Header />
-    <slot />
+    <div id="main" tabindex="-1">
+      <slot />
+    </div>
     <Footer />
   </body>
 </html>

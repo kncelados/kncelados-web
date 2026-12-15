@@ -288,7 +288,7 @@ export const videos = [
     videoUrl: "https://youtu.be/BrtA_HiJ6Uk"
   },
   {
-    title: "Todo al rojo, no ?",
+    title: "Todo al rojo, no",
     page: "75",
     slug: "todo-al-rojo-no",
     videoUrl: "https://youtu.be/u9K8TuOzMCs"
