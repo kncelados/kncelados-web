@@ -577,9 +577,11 @@ L4 (corrección, 2026-12-15): «contraseña incorrecta» en local con el `.env` 
 | ID | Tarea | Specs | Ruta | Commit | Estado |
 |---|---|---|---|---|---|
 | T13 | Base de datos y lectura: esquema Supabase (métricas diarias, publicaciones, demografía, alcance por periodo, estado), cliente de almacenamiento y `loadDataset` leyendo de Supabase en producción | S13, S14 | writer F4a | pendiente | pendiente |
-| T14 | Colectores diarios: cliente Meta (Instagram + Facebook Graph), cliente YouTube (Data + Analytics + Reporting), renovación de tokens, reintentos, aislado de errores por plataforma | S12, S13 | writer F4b | pendiente | pendiente |
-| T15 | Endpoint de cron `POST /api/cron/analytics` protegido con `CRON_SECRET`: colecta diaria, upsert idempotente, refresco de los últimos 3 días, actualización de estado por plataforma | S13 | writer F4b | pendiente | pendiente |
+| T14 | Colectores diarios: cliente Meta (Instagram + Facebook Graph), cliente YouTube (Data + Analytics), renovación de tokens, reintentos, aislado de errores por plataforma | S12, S13 | writer F4b | bb95ff7 | hecho |
+| T15 | Endpoint de cron `POST /api/cron/analytics` protegido con `CRON_SECRET`: colecta diaria, upsert idempotente, refresco de los últimos 3 días, actualización de estado por plataforma | S13 | writer F4b | bb95ff7 | hecho (la programación horaria en Vercel va con T17) |
 | T16 | Importación manual CSV (Spotify y lo que no dé API): utilidad privada de administración inaccesible para la agencia | S12, S13 | pendiente | pendiente | pendiente |
 | T17 | TikTok (Business Accounts API) y programación del cron en Vercel, pruebas de producción y desactivación de la demo | S12, S13, S15 | pendiente | pendiente | pendiente |
 
 L5 (2026-12-15): el usuario arranca la Fase 4 («conectamos las redes»). Orden acordado: Supabase y Meta (Instagram + Facebook) primero; YouTube después; TikTok y Spotify al final (TikTok requiere revisión de TikTok; Spotify solo CSV).
+
+L6 (2026-12-15, cierre de T14-T15): colectores + cron construidos y commiteados (`bb95ff7`). `bun test` 129 pass / 0 fail; build OK. Supuestos documentados en `docs/analytics-env-fase4.md`: Graph API v23.0, seguidores IG como snapshot+serie, alcance de periodo Meta = null honesto (la API solo da únicos diarios; nunca suma), YouTube con suscriptores derivados hacia atrás e impresiones aplazadas (informes masivos). Pendiente del usuario: credenciales (Supabase tras su mantenimiento de 14:15-15:15 UTC; app de Meta). Luego: aplicar esquema, config, primera colecta manual y cron en Vercel (T17).
