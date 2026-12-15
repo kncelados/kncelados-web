@@ -846,7 +846,7 @@ describe("meta provider — Instagram", () => {
       views: 400,
     });
     expect(withViews?.views).toBe(400);
-    expect(withViews?.engagementRate).toBeCloseTo(25 / 400, 6);
+    expect(withViews?.engagementRate).toBeCloseTo((25 / 400) * 100, 6);
     expect(mapInstagramMediaToPost({})).toBeNull();
 
     const longCaption =

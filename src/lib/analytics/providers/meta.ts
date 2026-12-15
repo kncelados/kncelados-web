@@ -813,7 +813,7 @@ export function mapInstagramMediaToPost(
   const views = instagramViewsFromMedia(item);
   const engagementRate =
     views !== null && views > 0 && (likes !== null || comments !== null)
-      ? ((likes ?? 0) + (comments ?? 0)) / views
+      ? (((likes ?? 0) + (comments ?? 0)) / views) * 100
       : null;
   return {
     platform: "instagram",

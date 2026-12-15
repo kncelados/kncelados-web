@@ -57,7 +57,7 @@ export const INSTAGRAM_METRICS: PlatformMetricSpec[] = [
     format: "integer",
     derived: "views",
     state: "api",
-    note: "Visualizaciones de contenido del periodo (métrica views, agregado diario).",
+    note: "Visualizaciones de contenido del periodo (métrica views; Instagram la sirve como total del periodo, no como serie diaria).",
   },
   {
     id: "reach",

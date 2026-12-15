@@ -408,11 +408,11 @@ describe("youtube provider", () => {
       likes: 100,
       comments: 10,
     });
-    expect(short.engagementRate).toBeCloseTo(110 / 1000, 6);
+    expect(short.engagementRate).toBeCloseTo((110 / 1000) * 100, 6);
     const long = collection.posts[1];
     expect(long.type).toBe("video");
     expect(long.url).toBe("https://www.youtube.com/watch?v=v-long");
-    expect(long.engagementRate).toBeCloseTo(250 / 5000, 6);
+    expect(long.engagementRate).toBeCloseTo((250 / 5000) * 100, 6);
 
     // Daily posts count from videos in the last 90 days.
     expect(collection.daily.find((row) => row.day === "2026-03-14")?.posts).toBe(1);

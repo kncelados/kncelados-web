@@ -80,7 +80,7 @@ export interface PostRecord {
   likes: number | null;
   comments: number | null;
   shares: number | null;
-  /** Engagement rate as a 0..1 ratio, null when the platform does not expose it. */
+  /** Engagement rate as a percentage (0..100), null when the platform does not expose it. */
   engagementRate: number | null;
 }
 
