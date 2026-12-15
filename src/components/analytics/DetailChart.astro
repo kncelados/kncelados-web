@@ -1,0 +1,32 @@
+---
+import { hasAnyValue } from "@/lib/analytics/ui";
+import type { ChartSeries } from "@/lib/analytics/types";
+
+interface Props {
+  title: string;
+  series: ChartSeries;
+  kind: "line" | "bar";
+}
+
+const { title, series, kind } = Astro.props;
+const dataset = series.datasets[0];
+const empty = !dataset || !hasAnyValue(dataset.data);
+---
+
+<article class="an-card an-chart-card" data-chart-card="detail" data-chart-kind={kind}>
+  <div class="an-card-head">
+    <h2 class="an-section-title">{title}</h2>
+    {dataset && <span class="an-section-note">{dataset.label}</span>}
+  </div>
+  <div class="an-chart-wrap" data-chart-wrap="detail" hidden={empty}>
+    <canvas
+      id="chart-detail"
+      data-chart-canvas="detail"
+      role="img"
+      aria-label={`${title}: ${dataset?.label ?? ""}`}
+    ></canvas>
+  </div>
+  <p class="an-chart-empty" data-chart-empty="detail" hidden={!empty}>
+    Sin datos para este periodo
+  </p>
+</article>

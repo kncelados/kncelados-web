@@ -1,0 +1,69 @@
+---
+import Icon from "./Icon.astro";
+import PlatformLogo from "./PlatformLogo.astro";
+import { getPlatform, type PostRecord } from "@/lib/analytics/types";
+import { postMetaParts, postTypeInitial } from "@/lib/analytics/ui";
+
+interface Props {
+  post: PostRecord;
+  hidden?: boolean;
+}
+
+const { post, hidden = false } = Astro.props;
+const platform = getPlatform(post.platform);
+const meta = postMetaParts(post).join(" · ");
+---
+
+<article
+  class="an-post"
+  data-platform={post.platform}
+  data-views={post.views ?? ""}
+  data-date={post.date}
+  hidden={hidden}
+>
+  <div class="an-post-thumb" data-initial={post.thumbnail ? undefined : postTypeInitial(post.type)}>
+    {
+      post.thumbnail ? (
+        <img
+          src={post.thumbnail}
+          alt=""
+          width="72"
+          height="72"
+          loading="lazy"
+          decoding="async"
+        />
+      ) : (
+        <PlatformLogo platform={post.platform} />
+      )
+    }
+  </div>
+  <div class="an-post-body">
+    <span class="an-post-platform">
+      <PlatformLogo platform={post.platform} />
+      {platform.name}
+    </span>
+    <h3 class="an-post-title">{post.title}</h3>
+    <p class="an-post-meta">{meta}</p>
+  </div>
+  {
+    post.url ? (
+      <a
+        class="an-post-link"
+        href={post.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Abrir publicación en ${platform.name}`}
+      >
+        <Icon name="external" size={16} />
+      </a>
+    ) : (
+      <span
+        class="an-post-link is-disabled"
+        tabindex="0"
+        role="img"
+        data-tip="Enlace no disponible en el modo demostración"
+        aria-label="Enlace no disponible"
+      ></span>
+    )
+  }
+</article>{"\n"}

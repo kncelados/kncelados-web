@@ -1,0 +1,57 @@
+---
+export const prerender = false;
+
+import AnalyticsLayout from "@/layouts/AnalyticsLayout.astro";
+import PeriodSelector from "@/components/analytics/PeriodSelector.astro";
+import SummaryCards from "@/components/analytics/SummaryCards.astro";
+import PlatformTable from "@/components/analytics/PlatformTable.astro";
+import OverviewCharts from "@/components/analytics/OverviewCharts.astro";
+import TopPosts from "@/components/analytics/TopPosts.astro";
+import Demographics from "@/components/analytics/Demographics.astro";
+import FooterNotes from "@/components/analytics/FooterNotes.astro";
+import { getDashboardView } from "@/lib/analytics/index";
+import { safeJsonForScript } from "@/lib/analytics/ui";
+
+const view = getDashboardView(Astro.url.searchParams);
+const subtitle = `${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
+const chartData = safeJsonForScript({
+  followers: view.charts.followers,
+  views: view.charts.views,
+});
+---
+
+<AnalyticsLayout
+  title="Resumen de redes · Analítica · KNCELADOS"
+  view={view}
+>
+  <div class="an-page-head">
+    <div class="an-page-head-left">
+      <h1 class="an-title">Resumen de redes</h1>
+      <p class="an-subtitle">{subtitle}</p>
+    </div>
+    <PeriodSelector
+      period={view.period}
+      basePath="/analytics"
+      today={view.today}
+    />
+  </div>
+
+  <SummaryCards cards={view.summary} />
+
+  <PlatformTable view={view} />
+
+  <OverviewCharts charts={view.charts} />
+
+  <TopPosts posts={view.posts} />
+
+  <Demographics demographics={view.demographics} />
+
+  <FooterNotes notes={view.notes} isDemo={view.isDemo} />
+
+  <script
+    type="application/json"
+    id="analytics-chart-data"
+    is:inline
+    set:html={chartData}
+  ></script>
+</AnalyticsLayout>

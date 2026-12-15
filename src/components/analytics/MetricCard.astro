@@ -1,0 +1,49 @@
+---
+import Icon from "./Icon.astro";
+import { formatMetric, formatVariation } from "@/lib/analytics/format";
+import { variationTone } from "@/lib/analytics/ui";
+import type { MetricEntry } from "@/lib/analytics/types";
+
+interface Props {
+  entry: MetricEntry;
+}
+
+const { entry } = Astro.props;
+const tone = variationTone(entry.variationPct);
+---
+
+<article class="an-card an-metric">
+  <div class="an-metric-head">
+    <h3 class="an-metric-label">{entry.label}</h3>
+    <span
+      class="an-tip"
+      tabindex="0"
+      role="note"
+      data-tip={entry.note}
+      aria-label={entry.note}
+    >
+      i
+    </span>
+  </div>
+  <p class="an-metric-value">{formatMetric(entry.format, entry.value)}</p>
+  {
+    entry.value === null ? (
+      <p class="an-metric-reason">
+        {entry.unavailableReason ?? entry.note}
+      </p>
+    ) : (
+      <div class="an-metric-foot">
+        {entry.variationPct !== null ? (
+          <span class:list={["an-pill", `an-pill--${tone}`]}>
+            {tone !== "flat" && tone !== "none" && (
+              <Icon name="trend" class="an-pill-arrow" size={12} />
+            )}
+            {formatVariation(entry.variationPct)}
+          </span>
+        ) : (
+          <span class="an-no-compare">Sin comparativa</span>
+        )}
+      </div>
+    )
+  }
+</article>

@@ -1,0 +1,80 @@
+---
+import Icon from "./Icon.astro";
+import Sparkline from "./Sparkline.astro";
+import {
+  formatInteger,
+  formatMetric,
+  formatVariation,
+} from "@/lib/analytics/format";
+import { variationTone } from "@/lib/analytics/ui";
+import type { SummaryCardView } from "@/lib/analytics/types";
+
+interface Props {
+  cards: SummaryCardView[];
+}
+
+const { cards } = Astro.props;
+---
+
+<section class="an-cards" aria-label="Resumen del periodo">
+  {
+    cards.map((card) => {
+      const tone = variationTone(card.value.variationPct);
+      return (
+        <article class="an-card an-stat">
+          <div class="an-stat-head">
+            <p class="an-stat-label">{card.label}</p>
+            <span
+              class="an-tip"
+              tabindex="0"
+              role="note"
+              data-tip={card.value.note}
+              aria-label={card.value.note}
+            >
+              i
+            </span>
+          </div>
+          <p class="an-stat-value">
+            {formatMetric(card.format, card.value.value)}
+          </p>
+          {card.secondary && (
+            <p class="an-stat-secondary">
+              <span>
+                {card.secondary.label}:{" "}
+                {card.secondary.value === null
+                  ? "—"
+                  : formatInteger(card.secondary.value)}
+              </span>
+              <span
+                class="an-tip"
+                tabindex="0"
+                role="note"
+                data-tip={card.secondary.note}
+                aria-label={card.secondary.note}
+              >
+                i
+              </span>
+            </p>
+          )}
+          <div class="an-stat-foot">
+            {card.value.variationPct !== null ? (
+              <span class:list={["an-pill", `an-pill--${tone}`]}>
+                {tone !== "flat" && tone !== "none" && (
+                  <Icon name="trend" class="an-pill-arrow" size={12} />
+                )}
+                {formatVariation(card.value.variationPct)}
+              </span>
+            ) : (
+              <span class="an-no-compare">Sin comparativa</span>
+            )}
+            <Sparkline
+              values={card.sparkline.values}
+              color={card.sparkline.color}
+              id={`an-spark-${card.id}`}
+            />
+          </div>
+        </article>
+      );
+    })
+  }
+</section>

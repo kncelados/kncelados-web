@@ -1,0 +1,20 @@
+---
+interface Props {
+  notes: string[];
+  isDemo: boolean;
+}
+
+const { notes, isDemo } = Astro.props;
+---
+
+<footer class="an-notes">
+  {
+    isDemo && (
+      <p class="an-demo-warning">
+        Modo demostración: todas las cifras son ficticias y no proceden de
+        cuentas reales.
+      </p>
+    )
+  }
+  {notes.map((note) => <p>{note}</p>)}
+</footer>

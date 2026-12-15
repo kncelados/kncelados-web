@@ -1,0 +1,41 @@
+---
+import { buildSparklineGeometry } from "@/lib/analytics/ui";
+
+interface Props {
+  values: number[];
+  color: string;
+  id: string;
+}
+
+const { values, color, id } = Astro.props;
+const geometry = buildSparklineGeometry(values);
+---
+
+{
+  geometry && (
+    <svg
+      class="an-spark"
+      viewBox="0 0 150 44"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color={color} stop-opacity="0.22" />
+          <stop offset="100%" stop-color={color} stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={geometry.areaPath} fill={`url(#${id})`} />
+      <path
+        d={geometry.linePath}
+        fill="none"
+        stroke={color}
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        vector-effect="non-scaling-stroke"
+      />
+    </svg>
+  )
+}

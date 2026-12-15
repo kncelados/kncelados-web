@@ -1,0 +1,93 @@
+---
+import { hasAnyValue } from "@/lib/analytics/ui";
+import type { ChartSeries, DashboardCharts } from "@/lib/analytics/types";
+
+interface Props {
+  charts: DashboardCharts;
+}
+
+const { charts } = Astro.props;
+
+const firstFollowers = charts.followers.datasets[0];
+const firstViews = charts.views.datasets[0];
+const followersEmpty = !firstFollowers || !hasAnyValue(firstFollowers.data);
+const viewsEmpty = !firstViews || !hasAnyValue(firstViews.data);
+
+const selectOptions = (series: ChartSeries) =>
+  series.datasets.map((dataset) => ({
+    id: dataset.id,
+    label: dataset.label,
+  }));
+---
+
+<section class="an-charts-grid" aria-label="Gráficas del periodo">
+  <article
+    class="an-card an-chart-card"
+    data-chart-card="followers"
+    data-chart-kind="line"
+  >
+    <div class="an-card-head">
+      <h2 class="an-section-title">Evolución de seguidores</h2>
+      <label class="an-sr-only" for="chart-select-followers">
+        Plataforma de la evolución de seguidores
+      </label>
+      <select
+        class="an-select"
+        id="chart-select-followers"
+        data-chart-select="followers"
+      >
+        {
+          selectOptions(charts.followers).map((option) => (
+            <option value={option.id}>{option.label}</option>
+          ))
+        }
+      </select>
+    </div>
+    <div class="an-chart-wrap" data-chart-wrap="followers" hidden={followersEmpty}>
+      <canvas
+        id="chart-followers"
+        data-chart-canvas="followers"
+        role="img"
+        aria-label={`Evolución de seguidores: ${firstFollowers?.label ?? "todas las plataformas"}`}
+      ></canvas>
+    </div>
+    <p class="an-chart-empty" data-chart-empty="followers" hidden={!followersEmpty}>
+      Sin datos para este periodo
+    </p>
+  </article>
+
+  <article
+    class="an-card an-chart-card"
+    data-chart-card="views"
+    data-chart-kind="bar"
+  >
+    <div class="an-card-head">
+      <h2 class="an-section-title">Vistas de vídeo</h2>
+      <label class="an-sr-only" for="chart-select-views">
+        Plataforma de las vistas de vídeo
+      </label>
+      <select
+        class="an-select"
+        id="chart-select-views"
+        data-chart-select="views"
+      >
+        {
+          selectOptions(charts.views).map((option) => (
+            <option value={option.id}>{option.label}</option>
+          ))
+        }
+      </select>
+    </div>
+    <div class="an-chart-wrap" data-chart-wrap="views" hidden={viewsEmpty}>
+      <canvas
+        id="chart-views"
+        data-chart-canvas="views"
+        role="img"
+        aria-label={`Vistas de vídeo: ${firstViews?.label ?? "todas las plataformas"}`}
+      ></canvas>
+    </div>
+    <p class="an-chart-empty" data-chart-empty="views" hidden={!viewsEmpty}>
+      Sin datos para este periodo
+    </p>
+  </article>
+</section>
