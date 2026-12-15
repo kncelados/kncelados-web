@@ -48,6 +48,12 @@
 | H16 | Hacer clicables todos los carteles de KnCine Awards con búsqueda oficial de IMDb | hecho | H15 | bajo | Los 9 carteles abren `https://www.imdb.com/find/?q=<título>` en una pestaña nueva; `astro check` y `bun run build` pasan |
 | H17 | Página `/tu-nombre`: equivalencia de puestos de nombre entre generaciones con datos del INE | hecho | — | bajo | Publicado en `www.kncelados.com/tu-nombre/` (200, título correcto, datos y enlace del menú en producción tras push `aaf5a8b`). Feature doc: `odd/tasks/h17-nombre-generacional.md` |
 
+| H18 | KNCELADOS Analytics — dashboard privado de estadísticas sociales en `/analytics` | en progreso (fases 1-3 hechas; 4-5 pendientes) | — | **alto** (seguridad + dependencias) | Fases 1-3: auditoría de APIs, interfaz completa con modo demostración y acceso por contraseña (bcrypt, cookie firmada 7 días, rate limit, middleware). Verificado (15/12/2026): 71 tests, `astro build` OK, `/analytics` sin sesión → pantalla de acceso, `/api/analytics/*` sin sesión → 401. Feature doc: `odd/tasks/kncelados-analytics.md`; docs: `docs/analytics.md`, `docs/analytics-auth.md`, `docs/research/analytics-integraciones.md`. Fases 4-5 pendientes de credenciales del usuario |
+| | └ Fase 1: auditoría de viabilidad de Instagram, Facebook, TikTok, YouTube y Spotify | hecho | — | — | Tabla de viabilidad con métricas, permisos, límites y coste en `docs/research/analytics-integraciones.md` |
+| | └ Fase 2: interfaz completa con datos de demostración | hecho | — | — | Resumen (4 tarjetas + sparklines), tabla ordenable, detalle por plataforma, 2 gráficas, publicaciones destacadas, audiencia desplegable; «Datos de ejemplo» visible y desactivado en producción |
+| | └ Fase 3: acceso privado | hecho | — | — | bcrypt coste 12, cookie HttpOnly/Secure/SameSite=Strict de 7 días, rate limit 5/15 min, logout, `noindex` + cabeceras privadas, `Disallow: /analytics` y filtro del sitemap |
+| | └ Fases 4-5: integraciones reales, Supabase, cron 24 h, importación CSV y producción | pendiente | H18 | medio | Requiere credenciales del usuario; la UI ya consume el contrato `AnalyticsDataset` sin cambios |
+
 > **Nota futura:** próximas iteraciones requerirán Supabase y Resend para nuevas
 > secciones y páginas. Fuera de alcance del roadmap actual — queda como constancia.
 > (`Resend` ya en uso parcial: env vars `RESEND_API_KEY`, `CONTACT_EMAIL`, `CONTACT_FROM_EMAIL`.)

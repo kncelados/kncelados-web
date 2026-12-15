@@ -1,0 +1,559 @@
+# KNCELADOS Analytics — dashboard privado de estadísticas sociales
+
+- **Feature**: `kncelados-analytics`
+- **Rama**: `feature/kncelados-analytics` (creada desde `master`)
+- **Objetivo**: dashboard privado en `kncelados.com/analytics` para la agencia de representación, con acceso por contraseña única, diseño de la imagen de referencia y datos reales por API en fases posteriores.
+
+## Specs
+
+S1. Integración en la web existente sin tocar lo público:
+> «Implementa el dashboard en kncelados.com/analytics.»
+> «No añadas enlaces al dashboard en la navegación pública.»
+> «Evita su indexación en buscadores.»
+> «Prioriza soluciones gratuitas y APIs oficiales.»
+> «No contrates servicios de pago sin consultarme.»
+
+S2. Pantalla de acceso y seguridad:
+> «Al acceder a /analytics debe aparecer una pantalla de acceso minimalista con los siguientes elementos: Logotipo original de KNCELADOS. Título «Acceso privado». Campo de contraseña. Icono para mostrar u ocultar la contraseña. Botón «Acceder». Mensaje de error si la contraseña es incorrecta.»
+> «No quiero registros, nombres de usuario, correos electrónicos ni recuperación de contraseña.»
+> «Validación exclusivamente en el servidor.»
+> «Almacenar el hash de la contraseña mediante Argon2id o bcrypt.»
+> «Configuración mediante variables de entorno.»
+> «Nunca incluir credenciales en el frontend ni en el repositorio.»
+> «Sesiones seguras mediante cookies HttpOnly, Secure y SameSite. Duración de sesión de 7 días. Limitación de intentos de acceso. Botón para cerrar sesión. Proteger todas las rutas y endpoints de estadísticas. Impedir que las respuestas privadas se almacenen en cachés públicas.»
+> «Permitir cambiar la contraseña e invalidar todas las sesiones anteriores de manera sencilla. Documentar el procedimiento para cambiarla.»
+> «La agencia tendrá exclusivamente permisos de lectura.»
+
+S3. Diseño visual (imagen de referencia adjunta):
+> «Fondo general: #03030A — Cabecera: #080A16 — Tarjetas: #101426 — Bordes: #252B40 — Texto principal: #F5F7FA — Texto secundario: #A0A8BD — Acento corporativo: rojo original de KNCELADOS. — Crecimiento positivo: #43E89B — Crecimiento negativo: #FF647C — Gráficas principales: #8985FF — Gráficas secundarias: #38BDF8 — Acento adicional: #FFB547»
+> «Google Sans Variable, aprovechando la de la web actual. Logotipo original de KNCELADOS. Título principal de 24-28 px. Títulos de secciones de 18-20 px. Textos generales de 14-16 px. Cifras destacadas de 28-34 px. Utilizar cifras tabulares para facilitar la comparación. Bordes redondeados de 12-16 px. Bordes finos y discretos. Espaciado consistente basado en múltiplos de 8. Ancho máximo del contenido de 1440 px. Márgenes laterales generosos. Sin menú lateral. Sin grandes titulares publicitarios. Sin sombras exageradas, efectos neón ni elementos decorativos innecesarios. Microinteracciones suaves de 150-200 ms.»
+> «Debe funcionar perfectamente en escritorio, tablet y móvil.»
+
+S4. Cabecera:
+> «A la izquierda: Logotipo original de KNCELADOS. Separador vertical. Texto «Analítica». A la derecha: Indicador de última actualización. Icono de candado y texto «Solo lectura». Botón de cerrar sesión.»
+
+S5. Selector de periodo:
+> «Últimos 7 días. Últimos 30 días (por defecto). Últimos 90 días. Periodo personalizado.»
+> «Mostrar las fechas exactas del periodo seleccionado.»
+> «Comparar los resultados con el periodo inmediatamente anterior de la misma duración.»
+> «Utilizar formato numérico español y zona horaria Europe/Madrid.»
+
+S6. Resumen general (4 tarjetas):
+> «Seguidores totales — Suma de seguidores y suscriptores de las plataformas disponibles. Indicar que puede haber usuarios repetidos entre plataformas. Nuevos seguidores — Crecimiento neto durante el periodo seleccionado. Visualizaciones de vídeo — Total de visualizaciones de vídeo durante el periodo. Separar las escuchas de audio de Spotify. Publicaciones — Número total de contenidos publicados durante el periodo.»
+> «Cada tarjeta incluirá: Nombre de la métrica. Cifra principal. Variación porcentual respecto al periodo anterior. Flecha de tendencia. Minigráfica de evolución real (sparkline). Tooltip explicativo. Utilizar colores diferentes para cada minigráfica, como en la imagen adjunta.»
+
+S7. Tabla de plataformas:
+> «Crear una tabla central con las cinco plataformas: 1. Instagram 2. TikTok 3. YouTube 4. Facebook 5. Spotify»
+> «Columnas: Logotipo oficial y nombre de la plataforma. Seguidores o suscriptores. Crecimiento porcentual. Reproducciones. Alcance. Publicaciones. Flecha para consultar el detalle.»
+> «Permitir ordenar la tabla por cada métrica.»
+> «Cuando una plataforma no facilite determinada métrica, mostrar un guion largo (—) con un tooltip explicativo. Nunca sustituir información no disponible por un cero.»
+
+S8. Detalle por plataforma (vista dentro del dashboard, mismo periodo, solo métricas disponibles):
+> «Instagram: Seguidores. Crecimiento. Visualizaciones. Cuentas alcanzadas. Interacciones. Me gusta. Comentarios. Compartidos. Guardados. Visitas al perfil. Rendimiento de Reels. Rendimiento de Stories. Engagement.»
+> «TikTok: Seguidores. Crecimiento. Visualizaciones. Visitas al perfil. Me gusta. Comentarios. Compartidos. Tiempo medio de visualización. Porcentaje de finalización. Engagement.»
+> «YouTube: Suscriptores. Nuevos suscriptores. Visualizaciones. Horas de reproducción. Duración media de visualización. Impresiones. CTR de miniaturas. Retención de audiencia. Me gusta y comentarios. Separar claramente los Shorts de los episodios completos.»
+> «Facebook: Seguidores. Crecimiento. Alcance. Visualizaciones. Interacciones. Reacciones. Comentarios. Compartidos. Rendimiento de Reels.»
+> «Spotify: Seguidores. Oyentes. Reproducciones. Horas de consumo. Rendimiento por episodio. Retención. Evolución de audiencia.»
+> «Investigar específicamente las posibilidades de Spotify for Creators y las estadísticas de podcast.»
+
+S9. Gráficas:
+> «Evolución de seguidores — Gráfica de líneas con área de relleno sutil. Evolución diaria. Selector de plataforma o todas. Tooltip con fecha y cifra exacta.»
+> «Evolución de visualizaciones — Gráfica de barras verticales. Visualizaciones diarias. Selector de plataforma. Tooltip con información detallada.»
+> «Utiliza una librería compatible con el proyecto existente, como Recharts, Chart.js o Apache ECharts.»
+
+S10. Publicaciones destacadas:
+> «Cada publicación mostrará: Miniatura original. Plataforma. Título o descripción abreviada. Fecha de publicación. Tipo de contenido. Visualizaciones. Me gusta. Comentarios. Compartidos. Engagement, cuando esté disponible. Enlace a la publicación original.»
+> «Permitir filtrar por plataforma y ordenar por rendimiento o fecha de publicación. Mostrar inicialmente las 5 mejores publicaciones y permitir consultar el resto mediante «Ver todas».»
+
+S11. Audiencia y demografía:
+> «Incluir una sección desplegable (...): Distribución por género. Distribución por franjas de edad. Principales países. Principales ciudades. Porcentaje de audiencia española. Utilizar gráficas de barras horizontales y gráficos de anillo cuando sean apropiados. Mostrar los datos por plataforma, respetando las limitaciones y umbrales de privacidad de cada API. No inventar distribuciones demográficas agregadas.»
+
+S12. Integraciones oficiales:
+> «Investiga e implementa las conexiones oficiales disponibles: Instagram Graph API. Facebook Graph API / Page Insights. TikTok for Developers y TikTok API for Business, según proceda. YouTube Data API. YouTube Analytics API. Spotify for Creators y opciones oficiales disponibles para podcast.»
+> «Para las plataformas que no permitan automatización completa, prepara una alternativa de importación manual mediante CSV desde una utilidad privada de administración inaccesible para la agencia.»
+> «No utilices scraping, automatizaciones de inicio de sesión ni contraseñas de nuestras redes sociales.»
+
+S13. Almacenamiento y actualización:
+> «Actualización automática cada 24 horas. Tareas programadas en el servidor. Almacenamiento de métricas diarias. Actualización de estadísticas de publicaciones anteriores. Renovación automática de tokens cuando sea posible. Protección de tokens y secretos en el servidor. Control de errores y reintentos. Evitar registros duplicados. Respetar las políticas de conservación de datos de cada API.»
+> «El dashboard debe consultar nuestra base de datos para evitar consumir llamadas a las APIs cada vez que la agencia acceda. Si falla una integración, conservar los últimos datos válidos permitidos e indicar cuándo se actualizaron. Mostrar el estado de actualización de cada plataforma.»
+
+S14. Integridad de los datos:
+> «No inventar datos. No generar históricos ficticios. No confundir alcance con impresiones. No sumar alcances diarios como si fueran usuarios únicos. No presentar seguidores agregados como personas únicas. Diferenciar reproducciones de vídeo y escuchas de audio. Identificar las métricas que tengan cobertura parcial. Explicar mediante tooltips cómo se calcula cada indicador. No calcular variaciones cuando falte el periodo de comparación.»
+
+S15. Fases y modo demo:
+> «FASE 1 — Auditoría (...) Entrega una tabla de viabilidad indicando métricas, permisos, costes y limitaciones reales.»
+> «FASE 2 — Interfaz (...) Utiliza datos ficticios realistas exclusivamente en un modo de demostración claramente identificado.»
+> «FASE 3 — Acceso privado (...) protege tanto el frontend como el backend.»
+> «FASE 4 — Integraciones (...) Guíame paso a paso para obtener las credenciales y permisos que requieran mi intervención.»
+> «FASE 5 — Automatización y producción (...) Desactiva completamente los datos de demostración en producción.»
+
+S16. Entrega:
+> «Dashboard funcional. Acceso protegido mediante contraseña. Código integrado en el proyecto. Archivo .env.example sin credenciales reales. Documentación de instalación. Instrucciones para cambiar la contraseña. Instrucciones para conectar cada plataforma. Documentación de las tareas automáticas. Relación de métricas disponibles y pendientes. Pruebas de acceso no autorizado y de funcionamiento.»
+
+## Tasks
+
+| ID | Tarea | Specs | Ruta | Commit | Estado |
+|---|---|---|---|---|---|
+| T1 | Auditoría de viabilidad de las 5 integraciones → `docs/research/analytics-integraciones.md` | S1, S12, S15 | padre | pendiente | pendiente |
+| T2 | Capa de datos del dashboard: tipos de métricas, disponibilidad por plataforma, periodos/comparación es-ES Europe/Madrid, tooltips de cálculo + tests | S5, S7, S14 | padre | pendiente | pendiente |
+| T3 | Generador determinista de datos de demostración (aislado, desactivable en producción) | S15 | padre | pendiente | pendiente |
+| T4 | Autenticación por contraseña: hash bcrypt, cookie firmada 7d, ratelimit, endpoints, middleware, script de hash, `.env.example`, docs + tests | S2, S16 | writer | pendiente | pendiente |
+| T5 | UI privada: layout, cabecera, selector de periodo, 4 tarjetas resumen con sparklines | S3, S4, S5, S6 | padre | pendiente | pendiente |
+| T6 | Tabla de plataformas ordenable + vista de detalle por plataforma | S7, S8 | padre | pendiente | pendiente |
+| T7 | Gráficas (evolución de seguidores + visualizaciones) con Chart.js | S9 | padre | pendiente | pendiente |
+| T8 | Publicaciones destacadas con filtros y «Ver todas» | S10 | padre | pendiente | pendiente |
+| T9 | Audiencia y demografía desplegable | S11 | padre | pendiente | pendiente |
+| T10 | Responsive, noindex, exclusión sitemap, build + `astro check` | S1, S3, S15 | padre | pendiente | pendiente |
+| T11 | Documentación: instalación, cambio de contraseña, tareas, métricas, pruebas | S16 | padre | pendiente | pendiente |
+| T12 | Verificación independiente (riesgos seguridad y dependencias) | S2 | verifier | pendiente | pendiente |
+
+## Log
+
+L1 (usuario, verbatim):
+> # PROYECTO — KNCELADOS Analytics
+>
+> Quiero desarrollar un dashboard privado de estadísticas de las redes sociales del podcast KNCELADOS, integrado dentro de nuestra web actual kncelados.com.
+>
+> La herramienta estará destinada a nuestra agencia de representación, para que pueda consultar nuestras estadísticas en cualquier momento sin tener acceso directo a nuestras cuentas sociales.
+>
+> La prioridad es la sencillez, la calidad visual, la automatización y el mínimo coste de mantenimiento.
+>
+> ## 1. Integración
+>
+> Antes de empezar, analiza la arquitectura actual del proyecto, sus tecnologías, alojamiento, dependencias y sistema de estilos.
+>
+> - Respeta la arquitectura existente.
+> - Reutiliza componentes y recursos cuando sea conveniente.
+> - No modifiques el diseño ni el funcionamiento de la web pública.
+> - Implementa el dashboard en kncelados.com/analytics.
+> - No añadas enlaces al dashboard en la navegación pública.
+> - Evita su indexación en buscadores.
+> - Prioriza soluciones gratuitas y APIs oficiales.
+> - No contrates servicios de pago sin consultarme.
+>
+> ## 2. Acceso privado mediante contraseña
+>
+> Al acceder a /analytics debe aparecer una pantalla de acceso minimalista con los siguientes elementos:
+>
+> - Logotipo original de KNCELADOS.
+> - Título «Acceso privado».
+> - Campo de contraseña.
+> - Icono para mostrar u ocultar la contraseña.
+> - Botón «Acceder».
+> - Mensaje de error si la contraseña es incorrecta.
+>
+> No quiero registros, nombres de usuario, correos electrónicos ni recuperación de contraseña.
+>
+> Existirá una única contraseña que proporcionaré personalmente a la agencia.
+>
+> Requisitos técnicos:
+>
+> - Validación exclusivamente en el servidor.
+> - Almacenar el hash de la contraseña mediante Argon2id o bcrypt.
+> - Configuración mediante variables de entorno.
+> - Nunca incluir credenciales en el frontend ni en el repositorio.
+> - Sesiones seguras mediante cookies HttpOnly, Secure y SameSite.
+> - Duración de sesión de 7 días.
+> - Limitación de intentos de acceso.
+> - Botón para cerrar sesión.
+> - Proteger todas las rutas y endpoints de estadísticas.
+> - Impedir que las respuestas privadas se almacenen en cachés públicas.
+> - Permitir cambiar la contraseña e invalidar todas las sesiones anteriores de manera sencilla.
+> - Documentar el procedimiento para cambiarla.
+>
+> La agencia tendrá exclusivamente permisos de lectura.
+>
+> No podrá conectar cuentas, modificar datos, publicar contenido ni acceder a las credenciales de las plataformas.
+>
+> ## 3. Diseño visual
+>
+> Utiliza la imagen adjunta como referencia visual principal. Quiero que reproduzcas su estética con la máxima fidelidad posible.
+>
+> El resultado debe parecer una herramienta profesional de analítica digital, elegante, moderna y fácil de consultar.
+>
+> ### Paleta orientativa
+>
+> - Fondo general: #03030A
+> - Cabecera: #080A16
+> - Tarjetas: #101426
+> - Bordes: #252B40
+> - Texto principal: #F5F7FA
+> - Texto secundario: #A0A8BD
+> - Acento corporativo: rojo original de KNCELADOS.
+> - Crecimiento positivo: #43E89B
+> - Crecimiento negativo: #FF647C
+> - Gráficas principales: #8985FF
+> - Gráficas secundarias: #38BDF8
+> - Acento adicional: #FFB547
+>
+> ### Tipografía y composición
+>
+> - Google Sans Variable, aprovechando la de la web actual.
+> - Logotipo original de KNCELADOS.
+> - Título principal de 24-28 px.
+> - Títulos de secciones de 18-20 px.
+> - Textos generales de 14-16 px.
+> - Cifras destacadas de 28-34 px.
+> - Utilizar cifras tabulares para facilitar la comparación.
+> - Bordes redondeados de 12-16 px.
+> - Bordes finos y discretos.
+> - Espaciado consistente basado en múltiplos de 8.
+> - Ancho máximo del contenido de 1440 px.
+> - Márgenes laterales generosos.
+> - Sin menú lateral.
+> - Sin grandes titulares publicitarios.
+> - Sin sombras exageradas, efectos neón ni elementos decorativos innecesarios.
+> - Microinteracciones suaves de 150-200 ms.
+>
+> Debe funcionar perfectamente en escritorio, tablet y móvil.
+>
+> ## 4. Cabecera
+>
+> A la izquierda:
+>
+> - Logotipo original de KNCELADOS.
+> - Separador vertical.
+> - Texto «Analítica».
+>
+> A la derecha:
+>
+> - Indicador de última actualización.
+> - Icono de candado y texto «Solo lectura».
+> - Botón de cerrar sesión.
+>
+> ## 5. Selector de periodo
+>
+> Incluir un selector global que permita consultar:
+>
+> - Últimos 7 días.
+> - Últimos 30 días (por defecto).
+> - Últimos 90 días.
+> - Periodo personalizado.
+>
+> Mostrar las fechas exactas del periodo seleccionado.
+>
+> Todas las estadísticas y gráficas deben actualizarse automáticamente al cambiar el periodo.
+>
+> Comparar los resultados con el periodo inmediatamente anterior de la misma duración.
+>
+> Utilizar formato numérico español y zona horaria Europe/Madrid.
+>
+> ## 6. Resumen general
+>
+> Crear cuatro tarjetas horizontales siguiendo la referencia visual.
+>
+> ### Seguidores totales
+> Suma de seguidores y suscriptores de las plataformas disponibles. Indicar que puede haber usuarios repetidos entre plataformas.
+>
+> ### Nuevos seguidores
+> Crecimiento neto durante el periodo seleccionado.
+>
+> ### Visualizaciones de vídeo
+> Total de visualizaciones de vídeo durante el periodo. Separar las escuchas de audio de Spotify.
+>
+> ### Publicaciones
+> Número total de contenidos publicados durante el periodo.
+>
+> Cada tarjeta incluirá:
+>
+> - Nombre de la métrica.
+> - Cifra principal.
+> - Variación porcentual respecto al periodo anterior.
+> - Flecha de tendencia.
+> - Minigráfica de evolución real (sparkline).
+> - Tooltip explicativo.
+>
+> Utilizar colores diferentes para cada minigráfica, como en la imagen adjunta.
+>
+> ## 7. Rendimiento por plataforma
+>
+> Crear una tabla central con las cinco plataformas:
+>
+> 1. Instagram
+> 2. TikTok
+> 3. YouTube
+> 4. Facebook
+> 5. Spotify
+>
+> Columnas:
+>
+> - Logotipo oficial y nombre de la plataforma.
+> - Seguidores o suscriptores.
+> - Crecimiento porcentual.
+> - Reproducciones.
+> - Alcance.
+> - Publicaciones.
+> - Flecha para consultar el detalle.
+>
+> Las filas tendrán un efecto hover discreto.
+>
+> Permitir ordenar la tabla por cada métrica.
+>
+> Cuando una plataforma no facilite determinada métrica, mostrar un guion largo (—) con un tooltip explicativo.
+>
+> Nunca sustituir información no disponible por un cero.
+>
+> ## 8. Detalle individual de cada plataforma
+>
+> Al pulsar una plataforma, abrir una vista de detalle dentro del propio dashboard, manteniendo el periodo seleccionado.
+>
+> Mostrar únicamente las métricas que realmente estén disponibles para cada plataforma mediante sus integraciones autorizadas.
+>
+> ### Instagram
+>
+> - Seguidores.
+> - Crecimiento.
+> - Visualizaciones.
+> - Cuentas alcanzadas.
+> - Interacciones.
+> - Me gusta.
+> - Comentarios.
+> - Compartidos.
+> - Guardados.
+> - Visitas al perfil.
+> - Rendimiento de Reels.
+> - Rendimiento de Stories.
+> - Engagement.
+>
+> ### TikTok
+>
+> - Seguidores.
+> - Crecimiento.
+> - Visualizaciones.
+> - Visitas al perfil.
+> - Me gusta.
+> - Comentarios.
+> - Compartidos.
+> - Tiempo medio de visualización.
+> - Porcentaje de finalización.
+> - Engagement.
+>
+> ### YouTube
+>
+> - Suscriptores.
+> - Nuevos suscriptores.
+> - Visualizaciones.
+> - Horas de reproducción.
+> - Duración media de visualización.
+> - Impresiones.
+> - CTR de miniaturas.
+> - Retención de audiencia.
+> - Me gusta y comentarios.
+>
+> Separar claramente los Shorts de los episodios completos.
+>
+> Es especialmente importante para la representación comercial del podcast.
+>
+> ### Facebook
+>
+> - Seguidores.
+> - Crecimiento.
+> - Alcance.
+> - Visualizaciones.
+> - Interacciones.
+> - Reacciones.
+> - Comentarios.
+> - Compartidos.
+> - Rendimiento de Reels.
+>
+> ### Spotify
+>
+> - Seguidores.
+> - Oyentes.
+> - Reproducciones.
+> - Horas de consumo.
+> - Rendimiento por episodio.
+> - Retención.
+> - Evolución de audiencia.
+>
+> Investigar específicamente las posibilidades de Spotify for Creators y las estadísticas de podcast.
+>
+> ## 9. Gráficas
+>
+> Debajo de la tabla principal incluir dos gráficas en paralelo, tal como aparecen en la imagen de referencia.
+>
+> ### Evolución de seguidores
+>
+> - Gráfica de líneas con área de relleno sutil.
+> - Evolución diaria.
+> - Selector de plataforma o todas.
+> - Tooltip con fecha y cifra exacta.
+>
+> ### Evolución de visualizaciones
+>
+> - Gráfica de barras verticales.
+> - Visualizaciones diarias.
+> - Selector de plataforma.
+> - Tooltip con información detallada.
+>
+> Las gráficas deben ser interactivas, responsivas y coherentes con el diseño general.
+>
+> Utiliza una librería compatible con el proyecto existente, como Recharts, Chart.js o Apache ECharts.
+>
+> ## 10. Publicaciones destacadas
+>
+> Añadir debajo de las gráficas una sección de contenidos con mejor rendimiento.
+>
+> Cada publicación mostrará:
+>
+> - Miniatura original.
+> - Plataforma.
+> - Título o descripción abreviada.
+> - Fecha de publicación.
+> - Tipo de contenido.
+> - Visualizaciones.
+> - Me gusta.
+> - Comentarios.
+> - Compartidos.
+> - Engagement, cuando esté disponible.
+> - Enlace a la publicación original.
+>
+> Permitir filtrar por plataforma y ordenar por rendimiento o fecha de publicación.
+>
+> Mostrar inicialmente las 5 mejores publicaciones y permitir consultar el resto mediante «Ver todas».
+>
+> ## 11. Audiencia y demografía
+>
+> Incluir una sección desplegable para consultar información especialmente útil para la agencia y las marcas.
+>
+> - Distribución por género.
+> - Distribución por franjas de edad.
+> - Principales países.
+> - Principales ciudades.
+> - Porcentaje de audiencia española.
+>
+> Utilizar gráficas de barras horizontales y gráficos de anillo cuando sean apropiados.
+>
+> Mostrar los datos por plataforma, respetando las limitaciones y umbrales de privacidad de cada API.
+>
+> No inventar distribuciones demográficas agregadas.
+>
+> ## 12. Integraciones y automatización
+>
+> Investiga e implementa las conexiones oficiales disponibles:
+>
+> - Instagram Graph API.
+> - Facebook Graph API / Page Insights.
+> - TikTok for Developers y TikTok API for Business, según proceda.
+> - YouTube Data API.
+> - YouTube Analytics API.
+> - Spotify for Creators y opciones oficiales disponibles para podcast.
+>
+> Antes de implementar cada integración, consulta la documentación oficial actualizada.
+>
+> Determina:
+>
+> - Métricas disponibles.
+> - Permisos necesarios.
+> - Tipo de cuenta requerido.
+> - Necesidad de revisión de aplicación.
+> - Límites de consultas.
+> - Disponibilidad de histórico.
+> - Coste.
+> - Posibilidad de automatización.
+>
+> No presupongas que todas las APIs ofrecen todas las métricas solicitadas.
+>
+> Para las plataformas que no permitan automatización completa, prepara una alternativa de importación manual mediante CSV desde una utilidad privada de administración inaccesible para la agencia.
+>
+> No utilices scraping, automatizaciones de inicio de sesión ni contraseñas de nuestras redes sociales.
+>
+> ## 13. Almacenamiento y actualización
+>
+> Diseña un sistema de almacenamiento persistente que permita mantener un histórico de estadísticas cuando las condiciones de cada plataforma lo permitan.
+>
+> Aprovecha la infraestructura existente o una alternativa gratuita compatible con el alojamiento.
+>
+> - Actualización automática cada 24 horas.
+> - Tareas programadas en el servidor.
+> - Almacenamiento de métricas diarias.
+> - Actualización de estadísticas de publicaciones anteriores.
+> - Renovación automática de tokens cuando sea posible.
+> - Protección de tokens y secretos en el servidor.
+> - Control de errores y reintentos.
+> - Evitar registros duplicados.
+> - Respetar las políticas de conservación de datos de cada API.
+>
+> El dashboard debe consultar nuestra base de datos para evitar consumir llamadas a las APIs cada vez que la agencia acceda.
+>
+> Si falla una integración, conservar los últimos datos válidos permitidos e indicar cuándo se actualizaron.
+>
+> Mostrar el estado de actualización de cada plataforma.
+>
+> ## 14. Integridad de los datos
+>
+> Este dashboard será utilizado con fines comerciales.
+>
+> Es fundamental que las estadísticas sean fiables.
+>
+> - No inventar datos.
+> - No generar históricos ficticios.
+> - No confundir alcance con impresiones.
+> - No sumar alcances diarios como si fueran usuarios únicos.
+> - No presentar seguidores agregados como personas únicas.
+> - Diferenciar reproducciones de vídeo y escuchas de audio.
+> - Identificar las métricas que tengan cobertura parcial.
+> - Explicar mediante tooltips cómo se calcula cada indicador.
+> - No calcular variaciones cuando falte el periodo de comparación.
+>
+> ## 15. Desarrollo por fases
+>
+> FASE 1 — Auditoría
+>
+> Analiza el proyecto existente y la viabilidad de las cinco integraciones.
+>
+> Entrega una tabla de viabilidad indicando métricas, permisos, costes y limitaciones reales.
+>
+> FASE 2 — Interfaz
+>
+> Construye el dashboard completo siguiendo la imagen adjunta.
+>
+> Utiliza datos ficticios realistas exclusivamente en un modo de demostración claramente identificado.
+>
+> Quiero poder revisar y navegar por toda la interfaz antes de conectar las cuentas reales.
+>
+> FASE 3 — Acceso privado
+>
+> Implementa la autenticación mediante contraseña y protege tanto el frontend como el backend.
+>
+> FASE 4 — Integraciones
+>
+> Implementa las conexiones reales y la persistencia de datos.
+>
+> Guíame paso a paso para obtener las credenciales y permisos que requieran mi intervención.
+>
+> FASE 5 — Automatización y producción
+>
+> Configura las actualizaciones automáticas, realiza pruebas, verifica el funcionamiento móvil y prepara el despliegue.
+>
+> Desactiva completamente los datos de demostración en producción.
+>
+> ## 16. Entrega
+>
+> Al finalizar quiero disponer de:
+>
+> - Dashboard funcional.
+> - Acceso protegido mediante contraseña.
+> - Código integrado en el proyecto.
+> - Archivo .env.example sin credenciales reales.
+> - Documentación de instalación.
+> - Instrucciones para cambiar la contraseña.
+> - Instrucciones para conectar cada plataforma.
+> - Documentación de las tareas automáticas.
+> - Relación de métricas disponibles y pendientes.
+> - Pruebas de acceso no autorizado y de funcionamiento.
+>
+> Comienza analizando el proyecto y desarrollando la interfaz. No te limites a proponer un plan de trabajo.
+>
+> Mantén la solución sencilla, profesional y fácil de mantener.
+>
+> Evita añadir funcionalidades ajenas al objetivo del dashboard.
+
+L2 (evidencia y decisiones, 2026-12-15):
+- `bun test src/lib/analytics/analytics.test.ts` → 24 pass / 0 fail; `bun test src/lib/analytics/auth.test.ts` → 24 pass / 0 fail.
+- Dependencias añadidas: `chart.js@4.6.3`, `bcryptjs@3.0.3` (Risk: item 5 → verificación independiente T12).
+- Script npm `analytics:password` en `package.json`.
+- `public/robots.txt`: añadido `Disallow: /analytics`. `astro.config.mjs`: filtro del sitemap excluye `/analytics` (zona de riesgo alto del AGENTS del proyecto → doble verificación).
+- Límite encontrado: la política de seguridad del harness bloquea leer o escribir el fichero de ejemplo de variables de entorno; las tres variables (`ANALYTICS_PASSWORD_HASH`, `ANALYTICS_SESSION_SECRET`, `ANALYTICS_DEMO_MODE`) quedan documentadas en `docs/analytics.md` y pendientes de que el usuario las añada a ese fichero.
+- Patrón de sesión: el token HMAC incluye la huella del hash de contraseña; cambiar `ANALYTICS_PASSWORD_HASH` invalida todas las sesiones.
+- Nota técnica: `astro check` en este repo informa «0 files» y no comprueba los `.ts`; el build no es prueba de tipos para los `.ts`.
