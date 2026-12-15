@@ -19,6 +19,7 @@ const { pathname } = Astro.url;
       class="absolute size-full object-cover object-top"
       src={image}
       alt={title}
+      onerror="this.onerror=null;this.src=this.src.replace('maxresdefault','hqdefault')"
     />
 
     <picture
@@ -27,7 +28,12 @@ const { pathname } = Astro.url;
         pathname === "/shorts" ? "inline lg:hidden" : "hidden",
       ]}
     >
-      <img src={image} alt={title} class="rounded-xl" />
+      <img
+        src={image}
+        alt={title}
+        class="rounded-xl"
+        onerror="this.onerror=null;this.src=this.src.replace('maxresdefault','hqdefault')"
+      />
     </picture>
 
     <span

@@ -1,0 +1,97 @@
+---
+interface Props {
+  name:
+    | "lock"
+    | "logout"
+    | "chevron-right"
+    | "chevron-down"
+    | "external"
+    | "link-off"
+    | "eye"
+    | "eye-off"
+    | "trend"
+    | "sort"
+    | "calendar";
+  class?: string;
+  size?: number;
+}
+
+const { name, class: className, size = 16 } = Astro.props;
+
+/* Stroke/fill attributes live in analytics.css (.an-icon) to keep repeated
+   icons small in the HTML. */
+---
+
+<svg
+  class:list={["an-icon", className]}
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  aria-hidden="true"
+  focusable="false"
+>
+  {
+    name === "lock" && (
+      <>
+        <rect x="5" y="11" width="14" height="9" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </>
+    )
+  }
+  {
+    name === "logout" && (
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+    )
+  }
+  {name === "chevron-right" && <path d="m9 18 6-6-6-6" />}
+  {name === "chevron-down" && <path d="m6 9 6 6 6-6" />}
+  {
+    name === "external" && (
+      <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    )
+  }
+  {
+    name === "link-off" && (
+      <path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 4 8M8 12h4M2 2l20 20" />
+    )
+  }
+  {
+    name === "eye" && (
+      <>
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+        <circle cx="12" cy="12" r="3" />
+      </>
+    )
+  }
+  {
+    name === "eye-off" && (
+      <>
+        <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+        <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+        <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+        <path d="m2 2 20 20" />
+      </>
+    )
+  }
+  {
+    name === "trend" && (
+      <path d="M7 17 17 7M8 7h9v9" />
+    )
+  }
+  {
+    name === "sort" && (
+      <>
+        <path class="an-sort-up" d="M12 4.5 16.5 10h-9Z" fill="currentColor" stroke="none" />
+        <path class="an-sort-down" d="M12 19.5 7.5 14h9Z" fill="currentColor" stroke="none" />
+      </>
+    )
+  }
+  {
+    name === "calendar" && (
+      <>
+        <rect x="3" y="4" width="18" height="18" rx="2" />
+        <path d="M16 2v4M8 2v4M3 10h18" />
+      </>
+    )
+  }
+</svg>

@@ -1,0 +1,73 @@
+---
+import PostRow from "./PostRow.astro";
+import { PLATFORMS, type PostRecord } from "@/lib/analytics/types";
+
+interface Props {
+  posts: PostRecord[];
+}
+
+const { posts } = Astro.props;
+const INITIAL = 5;
+const hasPosts = posts.length > 0;
+const showMore = posts.length > INITIAL;
+---
+
+<section class="an-card an-posts-card" data-posts-root aria-labelledby="top-posts-heading">
+  <div class="an-section-head">
+    <h2 class="an-section-title" id="top-posts-heading">
+      Publicaciones destacadas
+    </h2>
+    {
+      hasPosts && (
+        <div class="an-posts-controls">
+          <label class="an-sr-only" for="posts-platform-filter">
+            Filtrar por plataforma
+          </label>
+          <select
+            class="an-select"
+            id="posts-platform-filter"
+            data-posts-filter
+          >
+            <option value="all">Todas</option>
+            {PLATFORMS.map((platform) => (
+              <option value={platform.id}>{platform.name}</option>
+            ))}
+          </select>
+          <label class="an-sr-only" for="posts-sort">
+            Ordenar publicaciones
+          </label>
+          <select class="an-select" id="posts-sort" data-posts-sort>
+            <option value="views">Mejor rendimiento</option>
+            <option value="date">Más recientes</option>
+          </select>
+        </div>
+      )
+    }
+  </div>
+  {
+    hasPosts ? (
+      <>
+        <div class="an-posts-list" data-posts-list>
+          {posts.map((post, index) => (
+            <PostRow post={post} hidden={index >= INITIAL} />
+          ))}
+        </div>
+        <p class="an-empty" data-posts-empty hidden>
+          Sin publicaciones en este periodo.
+        </p>
+        <div class="an-posts-more">
+          <button
+            type="button"
+            class="an-btn-more"
+            data-posts-toggle
+            hidden={!showMore}
+          >
+            Ver todas ({posts.length})
+          </button>
+        </div>
+      </>
+    ) : (
+      <p class="an-empty">Sin publicaciones en este periodo.</p>
+    )
+  }
+</section>

@@ -11,7 +11,7 @@ const shows = [
     video: "https://www.youtube.com/watch?v=Nc9vvGICvP4",
     link: "Ver",
     buttonClass:
-      "rounded-full border-2 border-knc-500 text-knc-500 hover:scale-105",
+      "rounded-full border-2 border-knc-500 bg-dark-950 text-knc-500 hover:scale-105",
     opacityClass: "opacity-40",
     desktopSpan: "",
   },
@@ -26,7 +26,7 @@ const shows = [
     video: "https://www.youtube.com/watch?v=5y-y0tXbcSs",
     link: "Ver",
     buttonClass:
-      "rounded-full border-2 border-knc-500 text-knc-500 hover:scale-105",
+      "rounded-full border-2 border-knc-500 bg-dark-950 text-knc-500 hover:scale-105",
     opacityClass: "opacity-40",
     desktopSpan: "",
   },
@@ -48,7 +48,7 @@ const shows = [
     <h2 class="text-3xl lg:text-5xl">
       SHOWS <span class="text-dark-50">EN VIVO</span>
     </h2>
-    <p class="max-w-2xl font-sans text-lg text-dark-950/90 lg:text-2xl">
+    <p class="max-w-2xl font-sans text-2xl text-dark-50">
       De vez en cuando salimos del estudio a que nos dé el aire.
     </p>
   </div>
@@ -60,7 +60,7 @@ const shows = [
         {show.placeholder ? (
           <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-dark-950/40 p-6 text-center">
             <span class="font-title text-2xl uppercase text-dark-950">{show.label}</span>
-            <span class="font-sans text-base text-dark-950">{show.hint}</span>
+            <span class="font-sans text-base text-dark-50">{show.hint}</span>
           </div>
         ) : (
           <>
@@ -69,11 +69,13 @@ const shows = [
               alt={`Show de Kncelados en ${show.place}`}
               loading="lazy"
               decoding="async"
+              onerror="this.onerror=null;this.src=this.src.replace('maxresdefault','hqdefault')"
               class={`absolute inset-0 size-full object-cover ${show.opacityClass}`}
             />
+            <span aria-hidden="true" class="absolute inset-0 z-[5] bg-dark-950/55"></span>
             {show.status && (
               <span
-                class={`absolute top-6 left-1/2 z-20 -translate-x-1/2 ${show.rotateClass} whitespace-nowrap rounded-md border-2 border-knc-500 px-4 py-1 font-title text-2xl uppercase text-knc-500`}
+                class={`absolute top-6 left-1/2 z-20 -translate-x-1/2 ${show.rotateClass} whitespace-nowrap rounded-md border-2 border-knc-500 bg-dark-950 px-4 py-1 font-title text-2xl uppercase text-knc-500`}
               >
                 {show.status}
               </span>
@@ -110,7 +112,7 @@ const shows = [
         {show.placeholder ? (
           <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-dark-950/40 p-6 text-center">
             <span class="font-title text-2xl uppercase text-dark-950">{show.label}</span>
-            <span class="font-sans text-base text-dark-950">{show.hint}</span>
+            <span class="font-sans text-base text-dark-50">{show.hint}</span>
           </div>
         ) : (
           <>
@@ -119,11 +121,13 @@ const shows = [
               alt={`Show de Kncelados en ${show.place}`}
               loading="lazy"
               decoding="async"
+              onerror="this.onerror=null;this.src=this.src.replace('maxresdefault','hqdefault')"
               class={`absolute inset-0 size-full object-cover ${show.opacityClass}`}
             />
+            <span aria-hidden="true" class="absolute inset-0 z-[5] bg-dark-950/55"></span>
             {show.status && (
               <span
-                class={`absolute top-6 left-1/2 z-20 -translate-x-1/2 ${show.rotateClass} whitespace-nowrap rounded-md border-2 border-knc-500 px-4 py-1 font-title text-2xl uppercase text-knc-500`}
+                class={`absolute top-6 left-1/2 z-20 -translate-x-1/2 ${show.rotateClass} whitespace-nowrap rounded-md border-2 border-knc-500 bg-dark-950 px-4 py-1 font-title text-2xl uppercase text-knc-500`}
               >
                 {show.status}
               </span>

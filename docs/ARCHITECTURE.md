@@ -50,6 +50,18 @@
 - *Infiltrados* (*The Departed*) forma parte de la selección desde H15 y usa el póster aportado por el usuario en `public/infiltrados.png`.
 - Desde H16, cada póster enlaza a la búsqueda oficial de IMDb por título en una pestaña nueva (`https://www.imdb.com/find/?q=...`), sin inventar identificadores de obras.
 
+## Analítica privada (/analytics) — H18
+
+- Rutas SSR (`output: server`): `/analytics` (resumen), `/analytics/<plataforma>` (detalle), `/analytics/login` (acceso). Las tres cuelgan del layout privado `src/layouts/AnalyticsLayout.astro` y del CSS propio `src/styles/analytics.css` (CSS plano con tokens `--an-*`). **No** usan `Layout.astro` para no heredar cabecera/pie/vídeo público, los `h1/h2/a/button` en Boldonse mayúsculas ni el `robots: index, follow`.
+- Datos: `src/lib/analytics/` — `getDashboardView(searchParams)` agrega en servidor desde el contrato `AnalyticsDataset`; `demo.ts` genera datos ficticios deterministas (solo con `isDemoMode()`, que devuelve `false` si `VERCEL_ENV=production`); `availability.ts` es la fuente única del estado de cada métrica y de los tooltips de cálculo; `format.ts` (es-ES, Europe/Madrid); `period.ts` (7/30/90 días y rango personalizado + periodo anterior de igual duración); `metrics.ts` (agregación y reglas de integridad: `—` en vez de 0, sin variación sin comparativa, alcance nunca sumado por días).
+- Acceso: `src/lib/analytics/auth.ts` + `src/middleware.ts` + `src/pages/api/analytics/{login,logout}.ts`. Hash bcrypt (coste 12, `bcryptjs`); sesión sin estado en cookie `knc_analytics_session` (HttpOnly, SameSite=Strict, `Secure` en HTTPS, `Max-Age` 7 días) firmada con HMAC-SHA256 que incluye la huella del hash de contraseña: cambiar `ANALYTICS_PASSWORD_HASH` invalida todas las sesiones. Rate limit 5 intentos / 15 min por IP (en memoria, por instancia del servidor). Todas las respuestas de `/analytics` y `/api/analytics` llevan `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache`, `Vary: Cookie` y `X-Robots-Tag: noindex, nofollow`.
+- Variables de entorno: `ANALYTICS_PASSWORD_HASH`, `ANALYTICS_SESSION_SECRET` (≥32 caracteres) y `ANALYTICS_DEMO_MODE` (`true` solo fuera de producción). El hash se genera con `bun run analytics:password`.
+- Indexación: `Disallow: /analytics` en `public/robots.txt`, filtro `/analytics` en el sitemap (`astro.config.mjs`), `<meta name="robots" content="noindex, nofollow">` y cabecera `X-Robots-Tag` del middleware.
+- Dependencias nuevas: `bcryptjs@3.0.3` (servidor/script) y `chart.js@4.6.3` (solo se carga en las páginas privadas).
+- Límites conocidos: el logout borra la cookie pero no revoca el token en servidor (para invalidar todas las sesiones, cambiar la contraseña); el rate limit es por instancia serverless; el fichero de ejemplo de variables de entorno aún no incluye las tres variables nuevas (la política del harness bloqueó su edición).
+- Documentación: `docs/analytics.md` (instalación, operación, fases 4-5), `docs/analytics-auth.md` (acceso), `docs/research/analytics-integraciones.md` (auditoría de APIs). Feature doc: `odd/tasks/kncelados-analytics.md`.
+- Pendiente (fases 4-5): integraciones reales, persistencia Supabase, cron diario y utilidad de importación CSV.
+
 ## Stack — estado destino
 
 - Astro: 7.1.6 ✓
@@ -120,6 +132,11 @@
 | 2026-12-01 | `foto-colabora` y `libro-mystery` pasan a WebP (−93 % y −89 %); borrados `public/intro.webm` (2,06 MB) y `public/libro Mockup2.png` (1,80 MB) por no tener ninguna referencia | Peso de primera visita |
 | 2026-12-01 | El fondo global `bg_texture.mp4` pasa a `preload="none"` en `Layout.astro` | Evita descargar 697 KB antes de tiempo en las 17 páginas |
 | 2026-12-01 | 12 páginas estáticas con `prerender = true`; quedan fuera las 4 rutas dinámicas (`podcast/[slug]`, `player/[id]`, `link/[slug]`, `mystery/[slug]`), las 2 API y **`/tienda`** | TTFB y caché de CDN sin cambiar el `output: "server"`. `/tienda` no se prerenderiza a propósito: es un `Astro.redirect` al Shopify y prerenderizarla lo convertiría en un HTML 200 con `<meta refresh>` de 2 s en un enlace de la nav principal |
+
+| 2026-12-15 | Dashboard privado `/analytics` con layout y CSS propios (`AnalyticsLayout.astro` + `analytics.css`), sin `Layout.astro` | `Layout.astro` impone cabecera/pie/vídeo público, `h1/h2/a/button` en Boldonse mayúsculas y `robots: index, follow`; aislarlo deja la web pública intacta |
+| 2026-12-15 | Sesión sin estado: cookie HMAC-SHA256 con huella del hash de contraseña | Sin base de datos todavía (Fase 4 usará Supabase); cambiar la contraseña invalida todas las sesiones de forma sencilla |
+| 2026-12-15 | Datos de demostración solo fuera de producción (`isDemoMode()` es `false` si `VERCEL_ENV=production`) | Desactivar la demo por completo en producción; sin integraciones el dashboard muestra «sin datos» y `—` |
+| 2026-12-15 | `Disallow: /analytics` en `robots.txt` + filtro `/analytics` en el sitemap | Evitar indexación; zona de riesgo alto del AGENTS → cambio acotado, revisado y verificado |
 
 ## Estado del upgrade
 

@@ -18,7 +18,7 @@ import Next from "@/lib/assets/Next.astro";
           alt=""
           loading="lazy"
           decoding="async"
-          class="book-float-back absolute -top-6 left-6 z-0 h-80 w-auto opacity-70 drop-shadow-2xl sm:h-96 lg:h-[34rem]"
+          class="book-float-back absolute top-0 left-0 z-0 h-80 w-auto opacity-70 drop-shadow-2xl sm:h-96 lg:h-[34rem]"
         />
         <div class="book-float relative z-10 origin-center">
           <img
@@ -48,6 +48,7 @@ import Next from "@/lib/assets/Next.astro";
         href="https://www.amazon.es/Mystery-fantasma-crucero-acertijos-apasionantes/dp/8410442663"
         label="Comprar en Amazon"
         target="_blank"
+        textColor="text-dark-50"
         icon={Next}
       />
     </div>
@@ -70,16 +71,16 @@ import Next from "@/lib/assets/Next.astro";
   }
 
   .book-float-back {
-    animation: book-float-back 8s ease-in-out infinite;
+    animation: book-float-back 6s ease-in-out infinite;
   }
 
   @keyframes book-float-back {
     0%,
     100% {
-      transform: rotate(7deg) translateY(8px);
+      transform: rotate(7deg) translateY(0);
     }
     50% {
-      transform: rotate(-4deg) translateY(-18px);
+      transform: rotate(-4deg) translateY(-12px);
     }
   }
 

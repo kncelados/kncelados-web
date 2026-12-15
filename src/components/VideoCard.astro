@@ -5,6 +5,9 @@ import Play from "@/lib/assets/Play.astro";
 const { data } = Astro.props;
 const { title, image, url } = data;
 const slug = generateSlug(title);
+// hqdefault siempre existe (480x360); con object-cover se recortan las bandas.
+// maxresdefault no existe para algunos vídeos y deja la tarjeta en negro.
+const thumb = image.replace("maxresdefault", "hqdefault");
 ---
 
 <article
@@ -12,7 +15,13 @@ const slug = generateSlug(title);
 >
   <a href={`/podcast/${slug}`}>
     <picture>
-      <img src={image} alt={title} loading="lazy" decoding="async" />
+      <img
+        src={thumb}
+        alt={title}
+        loading="lazy"
+        decoding="async"
+        class="h-full w-full object-cover"
+      />
     </picture>
 
     <h3 class="sr-only">{title}</h3>
@@ -24,6 +33,7 @@ const slug = generateSlug(title);
     <a
       href={url}
       target="_blank"
+      aria-label={`Reproducir: ${title}`}
       class="rounded-full bg-dark-950 p-4 text-knc-600 transition-transform hover:scale-110"
     >
       <Play class="size-12" />

@@ -1,0 +1,78 @@
+---
+import Icon from "./Icon.astro";
+import type { DashboardView } from "@/lib/analytics/types";
+
+interface Props {
+  period: DashboardView["period"];
+  basePath: string;
+  today: string;
+}
+
+const { period, basePath, today } = Astro.props;
+const presets = [
+  { key: "7d", label: "7 días" },
+  { key: "30d", label: "30 días" },
+  { key: "90d", label: "90 días" },
+];
+const isCustom = period.preset === "custom";
+---
+
+<div class="an-period" role="group" aria-label="Periodo">
+  <div class="an-segmented">
+    {
+      presets.map(({ key, label }) => (
+        <a
+          class:list={["an-seg", { "is-active": period.preset === key }]}
+          href={`${basePath}?period=${key}`}
+          aria-current={period.preset === key ? "true" : undefined}
+        >
+          {label}
+        </a>
+      ))
+    }
+  </div>
+  <div class="an-period-custom">
+    <button
+      type="button"
+      class:list={["an-btn-toggle", { "is-active": isCustom }]}
+      aria-expanded="false"
+      aria-controls="an-custom-period"
+      data-period-toggle
+    >
+      <Icon name="calendar" size={14} />
+      Personalizado
+    </button>
+    <div class="an-popover" id="an-custom-period" data-period-popover hidden>
+      <form
+        class="an-custom-form"
+        method="get"
+        action={basePath}
+        data-period-form
+      >
+        <label class="an-field">
+          <span>Desde</span>
+          <input
+            class="an-input"
+            type="date"
+            name="from"
+            value={period.from}
+            max={today}
+            required
+          />
+        </label>
+        <label class="an-field">
+          <span>Hasta</span>
+          <input
+            class="an-input"
+            type="date"
+            name="to"
+            value={period.to}
+            max={today}
+            required
+          />
+        </label>
+        <button type="submit" class="an-btn-primary">Aplicar</button>
+      </form>
+    </div>
+  </div>
+</div>

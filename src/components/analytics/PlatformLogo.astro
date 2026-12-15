@@ -1,0 +1,19 @@
+---
+import type { PlatformId } from "@/lib/analytics/types";
+
+/*
+ * Official platform logo lives once in the page sprite (PlatformSprite.astro,
+ * rendered by AnalyticsLayout). This component only emits a tiny <use> ref.
+ */
+interface Props {
+  platform: PlatformId;
+  class?: string;
+}
+
+const { platform, class: className } = Astro.props;
+---
+
+<svg
+  class:list={["an-platform-logo", className]}
+  aria-hidden="true"
+><use href={`#an-platform-${platform}`}></use></svg>

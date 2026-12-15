@@ -1,0 +1,217 @@
+---
+import Icon from "./Icon.astro";
+import PlatformLogo from "./PlatformLogo.astro";
+import { formatShare } from "@/lib/analytics/format";
+import { safeJsonForScript } from "@/lib/analytics/ui";
+import {
+  PLATFORMS,
+  type DemographicShare,
+  type PlatformDemographics,
+  type PlatformId,
+} from "@/lib/analytics/types";
+
+interface Props {
+  demographics: Record<PlatformId, PlatformDemographics>;
+}
+
+const { demographics } = Astro.props;
+
+const DONUT_COLORS = [
+  "#8985FF",
+  "#38BDF8",
+  "#2E3650",
+  "#FFB547",
+  "#FF647C",
+  "#A0A8BD",
+];
+
+const active =
+  PLATFORMS.find((platform) => demographics[platform.id].available)?.id ??
+  PLATFORMS[0].id;
+
+const donutData: Record<string, DemographicShare[]> = {};
+for (const platform of PLATFORMS) {
+  const entry = demographics[platform.id];
+  if (entry.available && entry.gender.length > 1) {
+    donutData[platform.id] = entry.gender;
+  }
+}
+const donutJson = safeJsonForScript(donutData);
+const barWidth = (share: number): string =>
+  `${Math.max(0, Math.min(100, share * 100)).toFixed(1)}%`;
+---
+
+<details class="an-card an-demo" data-demo>
+  <summary class="an-demo-summary">
+    <h2 class="an-section-title">Audiencia y demografía</h2>
+    <Icon name="chevron-down" class="an-demo-chevron" size={18} />
+  </summary>
+  <div class="an-demo-body">
+    <div class="an-chips" role="group" aria-label="Plataforma">
+      {
+        PLATFORMS.map((platform) => (
+          <button
+            type="button"
+            class:list={["an-chip", { "is-active": platform.id === active }]}
+            aria-pressed={platform.id === active ? "true" : "false"}
+            aria-controls={`an-demo-panel-${platform.id}`}
+            data-demo-tab={platform.id}
+          >
+            <PlatformLogo platform={platform.id} />
+            {platform.name}
+          </button>
+        ))
+      }
+    </div>
+
+    {
+      PLATFORMS.map((platform) => {
+        const entry = demographics[platform.id];
+        const hasDonut = Boolean(donutData[platform.id]);
+        return (
+          <section
+            class="an-demo-panel"
+            id={`an-demo-panel-${platform.id}`}
+            data-demo-panel={platform.id}
+            aria-label={`Demografía de ${platform.name}`}
+          >
+            {!entry.available ? (
+              <div class="an-demo-unavailable">
+                <p>
+                  {entry.reason ??
+                    "Sin datos demográficos disponibles para esta plataforma."}
+                </p>
+              </div>
+            ) : (
+              <>
+                {entry.spainShare !== null && (
+                  <div class="an-demo-top">
+                    <div class="an-tile">
+                      <span class="an-tile-label">Audiencia en España</span>
+                      <span class="an-tile-value">
+                        {formatShare(entry.spainShare)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {entry.reason && (
+                  <p class="an-demo-note">{entry.reason}</p>
+                )}
+
+                <div class="an-demo-grid">
+                  <div class="an-demo-block">
+                    <h3 class="an-demo-subtitle">Género</h3>
+                    {entry.gender.length === 0 ? (
+                      <p class="an-empty-inline">Sin desglose disponible</p>
+                    ) : hasDonut ? (
+                      <div class="an-donut-block">
+                        <div class="an-donut-canvas">
+                          <canvas
+                            data-donut-platform={platform.id}
+                            role="img"
+                            aria-label={`Distribución por género en ${platform.name}`}
+                          />
+                        </div>
+                        <ul class="an-legend">
+                          {entry.gender.map((item, index) => (
+                            <li class="an-legend-item">
+                              <span
+                                class="an-legend-dot"
+                                style={`background:${DONUT_COLORS[index % DONUT_COLORS.length]}`}
+                              />
+                              <span class="an-legend-label">{item.label}</span>
+                              <span class="an-legend-share">
+                                {formatShare(item.share)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <ul class="an-bar-list">
+                        {entry.gender.map((item) => (
+                          <li class="an-bar-row">
+                            <span class="an-bar-label">{item.label}</span>
+                            <span class="an-bar-track" style={`--w:${barWidth(item.share)}`}></span>
+                            <span class="an-bar-value">
+                              {formatShare(item.share)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div class="an-demo-block">
+                    <h3 class="an-demo-subtitle">Franjas de edad</h3>
+                    {entry.age.length === 0 ? (
+                      <p class="an-empty-inline">Sin desglose disponible</p>
+                    ) : (
+                      <ul class="an-bar-list">
+                        {entry.age.map((item) => (
+                          <li class="an-bar-row an-bar-row--age">
+                            <span class="an-bar-label">{item.label}</span>
+                            <span class="an-bar-track" style={`--w:${barWidth(item.share)}`}></span>
+                            <span class="an-bar-value">
+                              {formatShare(item.share)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div class="an-demo-block">
+                    <h3 class="an-demo-subtitle">Países principales</h3>
+                    {entry.countries.length === 0 ? (
+                      <p class="an-empty-inline">Sin desglose disponible</p>
+                    ) : (
+                      <ul class="an-bar-list">
+                        {entry.countries.map((item) => (
+                          <li class="an-bar-row an-bar-row--countries">
+                            <span class="an-bar-label">{item.label}</span>
+                            <span class="an-bar-track" style={`--w:${barWidth(item.share)}`}></span>
+                            <span class="an-bar-value">
+                              {formatShare(item.share)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div class="an-demo-block">
+                    <h3 class="an-demo-subtitle">Ciudades principales</h3>
+                    {entry.cities.length === 0 ? (
+                      <p class="an-empty-inline">Sin desglose disponible</p>
+                    ) : (
+                      <ul class="an-bar-list">
+                        {entry.cities.map((item) => (
+                          <li class="an-bar-row an-bar-row--cities">
+                            <span class="an-bar-label">{item.label}</span>
+                            <span class="an-bar-track" style={`--w:${barWidth(item.share)}`}></span>
+                            <span class="an-bar-value">
+                              {formatShare(item.share)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+        );
+      })
+    }
+
+    <script
+      type="application/json"
+      id="analytics-demographics-data"
+      is:inline
+      set:html={donutJson}
+    ></script>
+  </div>
+</details>

@@ -1,0 +1,216 @@
+---
+import Icon from "./Icon.astro";
+import PlatformLogo from "./PlatformLogo.astro";
+import { formatInteger, formatVariation } from "@/lib/analytics/format";
+import { statusTooltip, viewPeriodQuery } from "@/lib/analytics/ui";
+import type { DashboardView, MetricValue } from "@/lib/analytics/types";
+
+interface Props {
+  view: DashboardView;
+}
+
+const { view } = Astro.props;
+const query = viewPeriodQuery(view.period);
+
+const dashTip = (metric: MetricValue): string =>
+  metric.unavailableReason ?? metric.note;
+---
+
+<section class="an-card an-table-card" aria-labelledby="platforms-heading">
+  <div class="an-card-head">
+    <h2 class="an-section-title" id="platforms-heading">
+      Rendimiento por plataforma
+    </h2>
+  </div>
+  <div class="an-table-wrap">
+    <table class="an-table" data-sortable-table>
+      <thead>
+        <tr>
+          <th scope="col" aria-sort="none">
+            <button type="button" class="an-sort-btn" data-sort="name">
+              Plataforma
+              <Icon name="sort" class="an-sort-glyph" size={12} />
+            </button>
+          </th>
+          <th scope="col" aria-sort="none">
+            <button type="button" class="an-sort-btn" data-sort="followers">
+              Seguidores
+              <Icon name="sort" class="an-sort-glyph" size={12} />
+            </button>
+          </th>
+          <th scope="col" aria-sort="none">
+            <button type="button" class="an-sort-btn" data-sort="growth">
+              Crecimiento
+              <Icon name="sort" class="an-sort-glyph" size={12} />
+            </button>
+          </th>
+          <th scope="col" aria-sort="none">
+            <button type="button" class="an-sort-btn" data-sort="views">
+              Reproducciones
+              <Icon name="sort" class="an-sort-glyph" size={12} />
+            </button>
+          </th>
+          <th scope="col" aria-sort="none">
+            <button type="button" class="an-sort-btn" data-sort="reach">
+              Alcance
+              <Icon name="sort" class="an-sort-glyph" size={12} />
+            </button>
+          </th>
+          <th scope="col" aria-sort="none">
+            <button type="button" class="an-sort-btn" data-sort="posts">
+              Publicaciones
+              <Icon name="sort" class="an-sort-glyph" size={12} />
+            </button>
+          </th>
+          <th scope="col">
+            <span class="an-sr-only">Ver detalle</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          view.platforms.map((row) => {
+            const href = `/analytics/${row.platform}?${query}`;
+            const status = view.status[row.platform];
+            const statusTip = statusTooltip(status);
+            const growthClass =
+              row.growthPct === null
+                ? "an-dash"
+                : row.growthPct > 0
+                  ? "an-pos"
+                  : row.growthPct < 0
+                    ? "an-neg"
+                    : "an-muted";
+            return (
+              <tr
+                class="an-row"
+                data-href={href}
+                data-platform={row.platform}
+                data-sort-name={row.name.toLowerCase()}
+                data-sort-followers={row.followers.value ?? ""}
+                data-sort-growth={row.growthPct ?? ""}
+                data-sort-views={row.views.value ?? ""}
+                data-sort-reach={row.reach.value ?? ""}
+                data-sort-posts={row.posts.value ?? ""}
+              >
+                <td>
+                  <div class="an-platform-cell">
+                    <PlatformLogo platform={row.platform} />
+                    <a class="an-platform-name" href={href}>
+                      {row.name}
+                    </a>
+                    <span
+                      class:list={[
+                        "an-status-dot",
+                        `an-status-dot--${status.state}`,
+                        "an-has-tip",
+                      ]}
+                      tabindex="0"
+                      role="img"
+                      data-tip={statusTip}
+                      aria-label={statusTip}
+                    />
+                  </div>
+                </td>
+                <td>
+                  {row.followers.value === null ? (
+                    <span
+                      class="an-dash an-has-tip an-tip--end"
+                      tabindex="0"
+                      role="note"
+                      data-tip={dashTip(row.followers)}
+                      aria-label={dashTip(row.followers)}
+                    >
+                      —
+                    </span>
+                  ) : (
+                    <span>{formatInteger(row.followers.value)}</span>
+                  )}
+                </td>
+                <td>
+                  {row.growthPct === null ? (
+                    <span
+                      class="an-dash an-has-tip an-tip--end"
+                      tabindex="0"
+                      role="note"
+                      data-tip={row.growthNote}
+                      aria-label={row.growthNote}
+                    >
+                      —
+                    </span>
+                  ) : (
+                    <span class={growthClass}>
+                      {formatVariation(row.growthPct)}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  {row.views.value === null ? (
+                    <span
+                      class="an-dash an-has-tip an-tip--end"
+                      tabindex="0"
+                      role="note"
+                      data-tip={dashTip(row.views)}
+                      aria-label={dashTip(row.views)}
+                    >
+                      —
+                    </span>
+                  ) : (
+                    <span
+                      class="an-has-tip an-tip--end"
+                      tabindex="0"
+                      role="note"
+                      data-tip={row.views.note}
+                      aria-label={row.views.note}
+                    >
+                      {formatInteger(row.views.value)}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  {row.reach.value === null ? (
+                    <span
+                      class="an-dash an-has-tip an-tip--end"
+                      tabindex="0"
+                      role="note"
+                      data-tip={dashTip(row.reach)}
+                      aria-label={dashTip(row.reach)}
+                    >
+                      —
+                    </span>
+                  ) : (
+                    <span>{formatInteger(row.reach.value)}</span>
+                  )}
+                </td>
+                <td>
+                  {row.posts.value === null ? (
+                    <span
+                      class="an-dash an-has-tip an-tip--end"
+                      tabindex="0"
+                      role="note"
+                      data-tip={dashTip(row.posts)}
+                      aria-label={dashTip(row.posts)}
+                    >
+                      —
+                    </span>
+                  ) : (
+                    <span>{formatInteger(row.posts.value)}</span>
+                  )}
+                </td>
+                <td>
+                  <a
+                    class="an-row-chevron"
+                    href={href}
+                    aria-label={`Ver detalle de ${row.name}`}
+                  >
+                    <Icon name="chevron-right" size={16} />
+                  </a>
+                </td>
+              </tr>
+            );
+          })
+        }
+      </tbody>
+    </table>
+  </div>
+</section>

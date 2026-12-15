@@ -1,0 +1,165 @@
+---
+export const prerender = false;
+
+import AnalyticsLayout from "@/layouts/AnalyticsLayout.astro";
+import PeriodSelector from "@/components/analytics/PeriodSelector.astro";
+import MetricCard from "@/components/analytics/MetricCard.astro";
+import PostRow from "@/components/analytics/PostRow.astro";
+import DetailChart from "@/components/analytics/DetailChart.astro";
+import FooterNotes from "@/components/analytics/FooterNotes.astro";
+import PlatformLogo from "@/components/analytics/PlatformLogo.astro";
+import { formatDateTime } from "@/lib/analytics/format";
+import { getDashboardView } from "@/lib/analytics/index";
+import {
+  getPlatform,
+  isPlatformId,
+  type ChartSeries,
+} from "@/lib/analytics/types";
+import {
+  isPlatformEmpty,
+  safeJsonForScript,
+  statusLabel,
+  statusTooltip,
+  viewPeriodQuery,
+} from "@/lib/analytics/ui";
+
+const platformParam = Astro.params.platform ?? "";
+if (!isPlatformId(platformParam)) {
+  return Astro.redirect("/analytics");
+}
+
+const platform = platformParam;
+const definition = getPlatform(platform);
+const view = await getDashboardView(Astro.url.searchParams);
+const detail = view.details[platform];
+const status = detail.status;
+const empty = isPlatformEmpty(detail);
+
+const basePath = `/analytics/${platform}`;
+const backHref = `/analytics?${viewPeriodQuery(view.period)}`;
+const subtitle = `${detail.followerNoun} · ${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
+
+const posts = view.posts
+  .filter((post) => post.platform === platform)
+  .slice(0, 10);
+
+const isVideo = definition.videoViews;
+const chartKind: "line" | "bar" = isVideo ? "bar" : "line";
+const chartTitle = isVideo
+  ? "Visualizaciones diarias"
+  : "Evolución de seguidores";
+const chartUnit = isVideo ? "visualizaciones" : "seguidores";
+const chartSeries: ChartSeries = {
+  labels: detail.daily.map((point) => point.date),
+  datasets: [
+    {
+      id: platform,
+      label: `${detail.name} (${chartUnit})`,
+      data: detail.daily.map((point) =>
+        isVideo ? point.views : point.followers,
+      ),
+    },
+  ],
+};
+const chartData = safeJsonForScript({
+  detail: {
+    platform,
+    kind: chartKind,
+    unit: chartUnit,
+    series: chartSeries,
+  },
+});
+---
+
+<AnalyticsLayout title={`${detail.name} · Analítica · KNCELADOS`} view={view}>
+  <a class="an-back" href={backHref}>← Volver al resumen</a>
+
+  <div class="an-page-head">
+    <div class="an-page-head-left">
+      <h1 class="an-title">
+        <PlatformLogo platform={platform} />
+        {detail.name}
+      </h1>
+      <div class="an-subline">
+        <p class="an-subtitle">{subtitle}</p>
+        <span class="an-status-pill" title={statusTooltip(status)}>
+          <span
+            class:list={["an-status-dot", `an-status-dot--${status.state}`]}
+            aria-hidden="true"
+          ></span>
+          {statusLabel(status.state)} · {formatDateTime(status.lastUpdated)}
+        </span>
+      </div>
+    </div>
+    <PeriodSelector
+      period={view.period}
+      basePath={basePath}
+      today={view.today}
+    />
+  </div>
+
+  {
+    empty ? (
+      <section class="an-empty-panel">
+        <p>Sin datos de esta plataforma todavía.</p>
+      </section>
+    ) : (
+      <>
+        <section
+          class="an-kpi-grid"
+          aria-label={`Métricas principales de ${detail.name}`}
+        >
+          {detail.headline.map((entry) => (
+            <MetricCard entry={entry} />
+          ))}
+        </section>
+
+        {detail.groups.map((group) => (
+          <section class="an-card an-detail-section">
+            <div>
+              <h2 class="an-group-title">{group.title}</h2>
+              {group.note && <p class="an-section-note">{group.note}</p>}
+            </div>
+            <div class="an-kpi-grid">
+              {group.metrics.map((entry) => (
+                <MetricCard entry={entry} />
+              ))}
+            </div>
+          </section>
+        ))}
+
+        <section class="an-card an-posts-card" aria-labelledby="detail-posts-heading">
+          <div class="an-section-head">
+            <h2 class="an-section-title" id="detail-posts-heading">
+              Contenidos del periodo
+            </h2>
+          </div>
+          {posts.length > 0 ? (
+            <div class="an-posts-list">
+              {posts.map((post) => (
+                <PostRow post={post} />
+              ))}
+            </div>
+          ) : (
+            <p class="an-empty">Sin publicaciones en este periodo.</p>
+          )}
+        </section>
+
+        <DetailChart
+          title={chartTitle}
+          series={chartSeries}
+          kind={chartKind}
+        />
+      </>
+    )
+  }
+
+  <FooterNotes notes={view.notes} isDemo={view.isDemo} />
+
+  <script
+    type="application/json"
+    id="analytics-chart-data"
+    is:inline
+    set:html={chartData}
+  ></script>
+</AnalyticsLayout>

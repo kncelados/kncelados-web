@@ -1,0 +1,184 @@
+---
+export const prerender = false;
+
+import "@fontsource-variable/google-sans/wght.css";
+import "@/styles/analytics.css";
+import KncFull from "@/lib/assets/KncFull.astro";
+import Icon from "@/components/analytics/Icon.astro";
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Acceso privado · KNCELADOS</title>
+  </head>
+  <body class="analytics-body an-login-body">
+    <main class="an-login-card">
+      <div class="an-login-brand" role="img" aria-label="KNCELADOS">
+        <span class="an-brand-bracket" aria-hidden="true">[</span>
+        <KncFull class="an-brand-logo" />
+        <span class="an-brand-bracket" aria-hidden="true">]</span>
+      </div>
+      <h1 class="an-login-title">Acceso privado</h1>
+      <p class="an-login-subtitle">
+        Introduce la contraseña para consultar las estadísticas.
+      </p>
+      <form
+        class="an-login-form"
+        method="post"
+        action="/api/analytics/login"
+        data-login-form
+      >
+        <div class="an-password-wrap">
+          <label class="an-sr-only" for="password">Contraseña</label>
+          <input
+            class="an-password-input"
+            type="password"
+            id="password"
+            name="password"
+            autocomplete="current-password"
+            required
+            autofocus
+            aria-describedby="login-error"
+          />
+          <button
+            type="button"
+            class="an-eye"
+            data-password-toggle
+            aria-label="Mostrar contraseña"
+            aria-pressed="false"
+          >
+            <span data-eye-show><Icon name="eye" size={18} /></span>
+            <span data-eye-hide hidden><Icon name="eye-off" size={18} /></span>
+          </button>
+        </div>
+        <p class="login-error" id="login-error" role="alert" hidden></p>
+        <button type="submit" class="an-login-submit" data-login-submit>
+          Acceder
+        </button>
+      </form>
+    </main>
+
+    <script>
+      const ERROR_MESSAGES = {
+        bad: "Contraseña incorrecta.",
+        limit:
+          "Demasiados intentos. Espera unos minutos antes de volver a intentarlo.",
+        config: "El acceso privado no está configurado.",
+        network:
+          "No se ha podido conectar con el servidor. Inténtalo de nuevo.",
+      };
+
+      const form = document.querySelector<HTMLFormElement>("[data-login-form]");
+      const input = document.querySelector<HTMLInputElement>("#password");
+      const submit = document.querySelector<HTMLButtonElement>(
+        "[data-login-submit]",
+      );
+      const errorBox = document.querySelector<HTMLElement>("#login-error");
+      const toggle = document.querySelector<HTMLButtonElement>(
+        "[data-password-toggle]",
+      );
+      const eyeShow = document.querySelector<HTMLElement>("[data-eye-show]");
+      const eyeHide = document.querySelector<HTMLElement>("[data-eye-hide]");
+
+      const showError = (message: string): void => {
+        if (!errorBox) return;
+        errorBox.textContent = message;
+        errorBox.hidden = false;
+        input?.setAttribute("aria-invalid", "true");
+      };
+
+      const clearError = (): void => {
+        if (!errorBox) return;
+        errorBox.hidden = true;
+        errorBox.textContent = "";
+        input?.removeAttribute("aria-invalid");
+      };
+
+      const errorForStatus = (
+        status: number,
+        serverMessage: string | null,
+      ): string => {
+        if (status === 401 || status === 400) {
+          return serverMessage ?? ERROR_MESSAGES.bad;
+        }
+        if (status === 429) return ERROR_MESSAGES.limit;
+        if (status === 503) return ERROR_MESSAGES.config;
+        return serverMessage ?? ERROR_MESSAGES.network;
+      };
+
+      const params = new URLSearchParams(window.location.search);
+      const errorCode = params.get("error");
+      if (
+        errorCode === "bad" ||
+        errorCode === "limit" ||
+        errorCode === "config"
+      ) {
+        showError(ERROR_MESSAGES[errorCode]);
+      }
+
+      let passwordVisible = false;
+      toggle?.addEventListener("click", () => {
+        if (!input) return;
+        passwordVisible = !passwordVisible;
+        input.type = passwordVisible ? "text" : "password";
+        toggle.setAttribute(
+          "aria-label",
+          passwordVisible ? "Ocultar contraseña" : "Mostrar contraseña",
+        );
+        toggle.setAttribute("aria-pressed", passwordVisible ? "true" : "false");
+        if (eyeShow) eyeShow.hidden = passwordVisible;
+        if (eyeHide) eyeHide.hidden = !passwordVisible;
+        input.focus();
+      });
+
+      form?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!input || !submit) return;
+        clearError();
+        submit.disabled = true;
+        submit.setAttribute("aria-busy", "true");
+        try {
+          const response = await fetch("/api/analytics/login", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              accept: "application/json",
+            },
+            credentials: "same-origin",
+            body: JSON.stringify({ password: input.value }),
+          });
+          if (response.ok) {
+            window.location.assign("/analytics");
+            return;
+          }
+          let serverMessage: string | null = null;
+          try {
+            const data = (await response.json()) as { error?: unknown };
+            if (typeof data.error === "string" && data.error.length > 0) {
+              serverMessage = data.error;
+            }
+          } catch {
+            serverMessage = null;
+          }
+          showError(errorForStatus(response.status, serverMessage));
+          submit.disabled = false;
+          submit.removeAttribute("aria-busy");
+          input.focus();
+        } catch {
+          showError(ERROR_MESSAGES.network);
+          submit.disabled = false;
+          submit.removeAttribute("aria-busy");
+          input.focus();
+        }
+      });
+    </script>
+  </body>
+</html>
