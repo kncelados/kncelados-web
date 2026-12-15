@@ -94,18 +94,18 @@ S16. Entrega:
 
 | ID | Tarea | Specs | Ruta | Commit | Estado |
 |---|---|---|---|---|---|
-| T1 | Auditoría de viabilidad de las 5 integraciones → `docs/research/analytics-integraciones.md` | S1, S12, S15 | padre | pendiente | pendiente |
-| T2 | Capa de datos del dashboard: tipos de métricas, disponibilidad por plataforma, periodos/comparación es-ES Europe/Madrid, tooltips de cálculo + tests | S5, S7, S14 | padre | pendiente | pendiente |
-| T3 | Generador determinista de datos de demostración (aislado, desactivable en producción) | S15 | padre | pendiente | pendiente |
-| T4 | Autenticación por contraseña: hash bcrypt, cookie firmada 7d, ratelimit, endpoints, middleware, script de hash, `.env.example`, docs + tests | S2, S16 | writer | pendiente | pendiente |
-| T5 | UI privada: layout, cabecera, selector de periodo, 4 tarjetas resumen con sparklines | S3, S4, S5, S6 | padre | pendiente | pendiente |
-| T6 | Tabla de plataformas ordenable + vista de detalle por plataforma | S7, S8 | padre | pendiente | pendiente |
-| T7 | Gráficas (evolución de seguidores + visualizaciones) con Chart.js | S9 | padre | pendiente | pendiente |
-| T8 | Publicaciones destacadas con filtros y «Ver todas» | S10 | padre | pendiente | pendiente |
-| T9 | Audiencia y demografía desplegable | S11 | padre | pendiente | pendiente |
-| T10 | Responsive, noindex, exclusión sitemap, build + `astro check` | S1, S3, S15 | padre | pendiente | pendiente |
-| T11 | Documentación: instalación, cambio de contraseña, tareas, métricas, pruebas | S16 | padre | pendiente | pendiente |
-| T12 | Verificación independiente (riesgos seguridad y dependencias) | S2 | verifier | pendiente | pendiente |
+| T1 | Auditoría de viabilidad de las 5 integraciones → `docs/research/analytics-integraciones.md` | S1, S12, S15 | padre | 9372469 | hecho |
+| T2 | Capa de datos del dashboard: tipos de métricas, disponibilidad por plataforma, periodos/comparación es-ES Europe/Madrid, tooltips de cálculo + tests | S5, S7, S14 | padre | 18157ec | hecho |
+| T3 | Generador determinista de datos de demostración (aislado, desactivable en producción) | S15 | padre | 18157ec | hecho |
+| T4 | Autenticación por contraseña: hash bcrypt, cookie firmada 7d, ratelimit, endpoints, middleware, script de hash, docs + tests | S2, S16 | writer | 16d7329 | hecho (variables pendientes de que el usuario las añada al fichero de ejemplo) |
+| T5 | UI privada: layout, cabecera, selector de periodo, 4 tarjetas resumen con sparklines | S3, S4, S5, S6 | writer | 5adf4b1 | hecho |
+| T6 | Tabla de plataformas ordenable + vista de detalle por plataforma | S7, S8 | writer | 5adf4b1 | hecho |
+| T7 | Gráficas (evolución de seguidores + visualizaciones) con Chart.js | S9 | writer | 5adf4b1 | hecho |
+| T8 | Publicaciones destacadas con filtros y «Ver todas» | S10 | writer | 5adf4b1 | hecho |
+| T9 | Audiencia y demografía desplegable | S11 | writer | 5adf4b1 | hecho |
+| T10 | Responsive, noindex, exclusión sitemap, build + `astro check` | S1, S3, S15 | padre | 520ca72 | hecho (revisión visual en navegador no disponible; ver L3) |
+| T11 | Documentación: instalación, cambio de contraseña, tareas, métricas, pruebas | S16 | writer | 9372469 | hecho |
+| T12 | Verificación independiente (riesgos seguridad y dependencias) | S2 | verifier | — | hecho: S2 e item 5 MET (ver L3) |
 
 ## Log
 
@@ -557,3 +557,12 @@ L2 (evidencia y decisiones, 2026-12-15):
 - Límite encontrado: la política de seguridad del harness bloquea leer o escribir el fichero de ejemplo de variables de entorno; las tres variables (`ANALYTICS_PASSWORD_HASH`, `ANALYTICS_SESSION_SECRET`, `ANALYTICS_DEMO_MODE`) quedan documentadas en `docs/analytics.md` y pendientes de que el usuario las añada a ese fichero.
 - Patrón de sesión: el token HMAC incluye la huella del hash de contraseña; cambiar `ANALYTICS_PASSWORD_HASH` invalida todas las sesiones.
 - Nota técnica: `astro check` en este repo informa «0 files» y no comprueba los `.ts`; el build no es prueba de tipos para los `.ts`.
+
+L3 (cierre de fases 1-3, 2026-12-15):
+- Verificación independiente T12: S2 (auth, middleware, login/logout, páginas, isDemoMode, seguridad de la web pública, higiene del repo) → MET en los 7 puntos; Risk item 5 (dependencias `chart.js@4.6.3`, `bcryptjs@3.0.3` + transitiva `@kurkle/color@0.6.6`, solo en el bundle privado) → MET. Corregido el único error de tipos detectado (`src/lib/analytics/demo.ts:467`).
+- Checks finales: `bun test` → 71 pass / 0 fail (222 expects, 4 ficheros); `bun run build` → OK (astro check + build + bundle Vercel).
+- Smoke HTTP (dev, demo): `/analytics` sin sesión → 200 con «Acceso privado» y sin HTML del dashboard; login correcto → 200 + cookie `knc_analytics_session` HttpOnly/SameSite=Strict/Max-Age=604800; dashboard → 200 con las secciones; `/api/analytics/*` sin sesión → 401 `{"error":"No autorizado."}`; cabeceras `Cache-Control: no-store, no-cache, must-revalidate, private` y `X-Robots-Tag: noindex, nofollow`; home pública 200 sin enlaces a /analytics; con `VERCEL_ENV=production` no aparece «Datos de ejemplo».
+- Ajuste de peso: el HTML de `/analytics` pasó de ~488 KB a ~192 KB moviendo los 5 logos de plataforma a un sprite único (`PlatformSprite.astro`).
+- Límites declarados: la revisión visual con navegador automatizado no se pudo hacer (MCP de navegador con ECONNRESET en este entorno) y el fichero de ejemplo de variables de entorno sigue bloqueado por la política del harness. Ambas cosas quedan pendientes para el usuario.
+- Investigación de `C:\Users\rober\KNC ytb-auto` (petición del usuario): Composio se usa solo para publicar en IG y Facebook (5 acciones: post/publish/get media de IG, publish/list reels de FB) y leer el estado de lo publicado; no hay ninguna acción de insights, demografía ni seguidores. El «servidor 24/7» es una caja Debian por Tailscale que solo sirve ficheros de vídeo; el pipeline real corre en la máquina Windows o con `docker compose`. Almacén SQLite (`knc.db`) con tabla `metric_observation` y sin salida HTTP hacia kncelados.com. TikTok no conectado y Spotify ausente.
+- Decisión del usuario (2026-12-15): Fase 4 por **APIs oficiales + Supabase + cron en Vercel** (opción 1). Composio no se utiliza para analíticas. Fases 4-5 quedan pendientes de credenciales y del alta de Supabase.
