@@ -29,7 +29,7 @@ export default defineConfig({
     partytown(pt_opts),
   ],
   output: "server",
-  adapter: vercel(),
+  adapter: vercel({ maxDuration: 60 }),
 
   vite: {
     plugins: [tailwindcss()]

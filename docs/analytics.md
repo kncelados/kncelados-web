@@ -428,3 +428,32 @@ local y que «Cerrar sesión» devuelve a la pantalla de acceso y borra la cooki
 Este documento no modifica `docs/ARCHITECTURE.md` ni `docs/ROADMAP.md`: los actualiza
 el cierre del hito (checklist de estado y resumen de arquitectura) al terminar las
 tareas del dashboard.
+
+## Puesta en producción (Vercel)
+
+### Variables de entorno (Production, y Preview si se quiere probar)
+Obligatorias para el dashboard y la colecta diaria (los valores están en el fichero de entorno local; nunca en el repo):
+
+| Variable | Para qué |
+|---|---|
+| `ANALYTICS_PASSWORD_HASH` | acceso privado (hash base64url que imprime `bun run analytics:password`) |
+| `ANALYTICS_SESSION_SECRET` | firma de la cookie de sesión (≥32 caracteres) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | base de datos de métricas (esquema en `supabase/migrations/`) |
+| `META_APP_ID`, `META_APP_SECRET`, `META_PAGE_ACCESS_TOKEN`, `FB_PAGE_ID`, `IG_USER_ID` | Instagram + Facebook (token de página derivado de un token de usuario de larga duración) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `YT_CHANNEL_ID` | YouTube (Data + Analytics API) |
+| `CRON_SECRET` | protección del endpoint de cron (Vercel lo envía como `Authorization: Bearer` si existe la variable) |
+
+No se define `ANALYTICS_DEMO_MODE` en producción: con `VERCEL_ENV=production` la demo queda desactivada siempre.
+
+### Cron diario
+- `vercel.json` declara el cron: `/api/cron/analytics` a las 05:00 UTC (06:00 en Madrid en invierno).
+- Vercel invoca el endpoint con `Authorization: Bearer <CRON_SECRET>` (la variable debe existir en el proyecto).
+- El cron re-colecta los últimos 2-3 días (6 en YouTube por su retraso), refresca las ventanas de 7/30/90 días, las publicaciones y la demografía, y actualiza el estado por plataforma. Primera ejecución sin datos: backfill de 90 días.
+- `maxDuration: 60` en el adaptador de Vercel: la colecta completa tarda ~22 s.
+- Disparo manual (útil tras el primer despliegue): `curl -H "Authorization: Bearer <CRON_SECRET>" https://www.kncelados.com/api/cron/analytics`.
+
+### Orden de despliegue recomendado
+1. Subir y fusionar la rama en `master` (dispara el deploy de producción).
+2. Cargar las variables en Vercel → Production.
+3. Abrir `/analytics` en producción e iniciar sesión.
+4. Lanzar el cron manualmente una vez y comprobar que el estado de Instagram, Facebook y YouTube pasa a OK y que las cifras aparecen.
