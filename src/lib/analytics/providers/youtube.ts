@@ -5,22 +5,38 @@
  * access token is obtained from https://oauth2.googleapis.com/token and cached
  * in memory per process (never persisted, never logged).
  *
- * Notes / documented assumptions:
+ * Real API verified on 2026-12-15 (read-only probe of the kncelados channel;
+ * see `docs/analytics-env-fase4.md` §5 bis). Documented assumptions:
  * - `subscriberCount` from Data API v3 is rounded to 3 significant digits by
  *   YouTube (documented platform behaviour); it is stored as returned.
- * - Daily follower/subscriber totals are derived from the current snapshot by
- *   walking backwards with the Analytics `subscribersGained - subscribersLost`
- *   net change of each day (days without an Analytics row contribute 0).
+ * - Daily subscriber totals are derived from today's snapshot by walking
+ *   backwards with the Analytics `subscribersGained - subscribersLost` net
+ *   change of each day. Analytics lags 2-3 days, so the newest days have no
+ *   Analytics row: their metrics stay `null` (never 0) and the backward walk
+ *   carries the last known total (the snapshot itself is rounded to 3
+ *   significant digits, so the lag sits below the rounding granularity).
+ * - Shorts vs long-form split uses the `creatorContentType` DIMENSION
+ *   (`dimensions=day,creatorContentType` for days, `dimensions=creatorContentType`
+ *   for a window). Parsing the value in `filters` (`creatorContentType==SHORTS`)
+ *   is rejected with HTTP 400 "Invalid value (SHORTS)". Verified values are
+ *   `shorts` and `videoOnDemand`; any other non-empty value (for example
+ *   `liveStream`) is counted as long-form so both buckets always add up to the
+ *   channel total. A missing bucket on a given day is stored as `null`, not 0.
  * - Impressions and thumbnail CTR live only in the Reporting API bulk reports
  *   (`channel_reach_basic_a1` / `channel_reach_combined_a1`), which need their
- *   own scheduled job. They are deferred and reported as
+ *   own scheduled job. The Analytics API answers HTTP 400 "Unknown identifier"
+ *   for `impressions` / `impressionsCtr`. They are deferred and reported as
  *   `impressions: pendiente (informes masivos)`.
- * - Demographics store the raw API label (ISO country code, `ageXX-YY`,
- *   `male`/`female`) with shares 0..1 (API returns percentages 0..100).
+ * - `dimensions=country` is not a supported query (HTTP 400 "The query is not
+ *   supported"), so country demographics are skipped with a status note; they
+ *   are never invented or derived.
+ * - A video is a Short when its ISO-8601 duration is ≤ 180 s. YouTube Shorts
+ *   can be up to 3 minutes long, so the 60 s rule of thumb is not used.
  */
 
 import { createHash } from "node:crypto";
-import { addDays } from "../period";
+import { YOUTUBE_DEMOGRAPHICS_NOTE } from "../availability";
+import { addDays, eachDay } from "../period";
 import type {
   DailyMetricRow,
   DemographicKind,
@@ -45,6 +61,16 @@ export const YOUTUBE_ANALYTICS_API_BASE =
 export const YOUTUBE_TIMEOUT_MS = 15_000;
 export const YOUTUBE_IMPRESSIONS_DEFERRED_MESSAGE =
   "impressions: pendiente (informes masivos)";
+export const YOUTUBE_COUNTRY_UNAVAILABLE_MESSAGE = YOUTUBE_DEMOGRAPHICS_NOTE;
+/** YouTube Shorts can be up to 3 minutes long (documented assumption). */
+export const YOUTUBE_SHORTS_MAX_DURATION_SECONDS = 180;
+/** Hard cap for the uploads playlist pagination (50 items per page). */
+export const YOUTUBE_UPLOADS_MAX_PAGES = 20;
+export const YOUTUBE_UPLOADS_PAGE_SIZE = 50;
+/** `videos.list` accepts at most 50 ids per request. */
+export const YOUTUBE_VIDEOS_BATCH_SIZE = 50;
+/** Only posts published within this window are (re)fetched and stored. */
+export const YOUTUBE_POSTS_LOOKBACK_DAYS = 90;
 
 export interface YoutubeConfig {
   refreshToken: string;
@@ -279,6 +305,12 @@ async function requestGoogleJson(
   return payload;
 }
 
+function itemsArray(body: unknown): unknown[] {
+  if (!body || typeof body !== "object") return [];
+  const items = (body as { items?: unknown }).items;
+  return Array.isArray(items) ? items : [];
+}
+
 // ---------------------------------------------------------------------------
 // Analytics table parsing
 // ---------------------------------------------------------------------------
@@ -363,6 +395,86 @@ function numericString(value: unknown): number | null {
 }
 
 // ---------------------------------------------------------------------------
+// Creator content type: Shorts vs long-form
+// ---------------------------------------------------------------------------
+
+export type YoutubeContentBucket = "shorts" | "long";
+
+/**
+ * Classifies the raw `creatorContentType` dimension value.
+ * Verified values (2026-12-15): `shorts` and `videoOnDemand`. Any other
+ * non-empty value (`liveStream`, future values) counts as long-form so that
+ * `shorts + long` always equals the channel total.
+ */
+export function youtubeContentBucket(value: unknown): YoutubeContentBucket | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  if (normalized.length === 0) return null;
+  return normalized.toLowerCase() === "shorts" ? "shorts" : "long";
+}
+
+interface BucketTotals {
+  views: number | null;
+  minutes: number | null;
+}
+
+interface DayBuckets {
+  shorts: BucketTotals;
+  long: BucketTotals;
+}
+
+function emptyBuckets(): DayBuckets {
+  return {
+    shorts: { views: null, minutes: null },
+    long: { views: null, minutes: null },
+  };
+}
+
+function sumNullable(left: number | null, right: number | null): number | null {
+  if (left === null) return right;
+  if (right === null) return left;
+  return left + right;
+}
+
+function addToBucket(
+  target: BucketTotals,
+  views: number | null,
+  minutes: number | null,
+): void {
+  target.views = sumNullable(target.views, views);
+  target.minutes = sumNullable(target.minutes, minutes);
+}
+
+/** Groups a `creatorContentType` table (with or without `day`) by bucket. */
+export function bucketTotalsByDay(
+  rows: readonly AnalyticsRow[],
+  includeDay: boolean,
+): {
+  byDay: Map<IsoDate, DayBuckets>;
+  totals: DayBuckets;
+} {
+  const byDay = new Map<IsoDate, DayBuckets>();
+  const totals = emptyBuckets();
+  for (const row of rows) {
+    const bucket = youtubeContentBucket(row.creatorContentType);
+    if (bucket === null) continue;
+    const views = rowNumber(row, "views");
+    const minutes = rowNumber(row, "estimatedMinutesWatched");
+    addToBucket(bucket === "shorts" ? totals.shorts : totals.long, views, minutes);
+    if (!includeDay) continue;
+    const day = row.day;
+    if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+    let entry = byDay.get(day);
+    if (!entry) {
+      entry = emptyBuckets();
+      byDay.set(day, entry);
+    }
+    addToBucket(bucket === "shorts" ? entry.shorts : entry.long, views, minutes);
+  }
+  return { byDay, totals };
+}
+
+// ---------------------------------------------------------------------------
 // ISO 8601 duration → seconds → Shorts vs long
 // ---------------------------------------------------------------------------
 
@@ -384,9 +496,10 @@ export function parseIso8601Duration(value: string): number | null {
   return days * 86_400 + hours * 3_600 + minutes * 60 + seconds;
 }
 
+/** Shorts are videos up to 3 minutes long (YouTube Shorts limit). */
 export function youtubeTypeFromDuration(seconds: number | null): PostType {
   if (seconds === null) return "video";
-  return seconds <= 60 ? "short" : "video";
+  return seconds <= YOUTUBE_SHORTS_MAX_DURATION_SECONDS ? "short" : "video";
 }
 
 function pickThumbnail(snippet: unknown): string | null {
@@ -456,6 +569,48 @@ export function mapYoutubeVideo(video: Record<string, unknown>): StoredPostRow |
 }
 
 // ---------------------------------------------------------------------------
+// Demographics label mapping
+// ---------------------------------------------------------------------------
+
+/**
+ * Mapping table (raw Analytics label -> stored label, verified 2026-12-15):
+ *
+ *   ageGroup:  age13-17 -> 13-17 · age18-24 -> 18-24 · age25-34 -> 25-34 ·
+ *              age35-44 -> 35-44 · age45-54 -> 45-54 · age55-64 -> 55-64 ·
+ *              age65-   -> 65+   (the `age` prefix is stripped and the
+ *              open-ended `65-` bucket becomes `65+`)
+ *   gender:    male -> Hombres · female -> Mujeres ·
+ *              genderUserSpecified -> Sin especificar
+ *
+ * Any other label is stored trimmed and unchanged; shares are never
+ * renormalised (the API already returns percentages 0..100).
+ */
+export function mapYoutubeAgeLabel(raw: string): string {
+  const trimmed = raw.trim();
+  const stripped = trimmed.toLowerCase().startsWith("age")
+    ? trimmed.slice(3).trim()
+    : trimmed;
+  if (/^\d+\s*-$/.test(stripped)) {
+    return `${stripped.replace(/[\s-]+$/, "")}+`;
+  }
+  return stripped;
+}
+
+export function mapYoutubeGenderLabel(raw: string): string {
+  const trimmed = raw.trim();
+  switch (trimmed.toLowerCase()) {
+    case "male":
+      return "Hombres";
+    case "female":
+      return "Mujeres";
+    case "genderuserspecified":
+      return "Sin especificar";
+    default:
+      return trimmed;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Collector
 // ---------------------------------------------------------------------------
 
@@ -469,6 +624,8 @@ const DAILY_ANALYTICS_METRICS = [
   "subscribersGained",
   "subscribersLost",
 ];
+
+const SPLIT_METRICS = ["views", "estimatedMinutesWatched"];
 
 const WINDOW_TOTAL_METRICS = [
   "views",
@@ -490,6 +647,118 @@ function indexByDay(rows: AnalyticsRow[]): Map<IsoDate, AnalyticsRow> {
   return map;
 }
 
+function hoursFromMinutes(minutes: number | null): number | null {
+  return minutes === null ? null : minutes / 60;
+}
+
+interface UploadItem {
+  videoId: string;
+  publishedAt: IsoDate | null;
+}
+
+function parseUploadItem(item: unknown): UploadItem | null {
+  if (!item || typeof item !== "object") return null;
+  const record = item as {
+    contentDetails?: { videoId?: unknown; videoPublishedAt?: unknown };
+    snippet?: { resourceId?: { videoId?: unknown }; publishedAt?: unknown };
+  };
+  const videoId =
+    stringValue(record.contentDetails?.videoId) ??
+    stringValue(record.snippet?.resourceId?.videoId);
+  if (!videoId) return null;
+  const publishedRaw =
+    stringValue(record.contentDetails?.videoPublishedAt) ??
+    stringValue(record.snippet?.publishedAt);
+  const publishedAt =
+    publishedRaw && /^\d{4}-\d{2}-\d{2}/.test(publishedRaw)
+      ? publishedRaw.slice(0, 10)
+      : null;
+  return { videoId, publishedAt };
+}
+
+/**
+ * Walks the uploads playlist (newest first) until an item is older than
+ * `windowStart`, a page has no `nextPageToken` or the page cap is reached.
+ * Returns the video ids inside the window plus a truncation flag.
+ */
+async function fetchUploadVideoIds(
+  ctx: PlatformCollectContext,
+  token: string,
+  playlistId: string,
+  windowStart: IsoDate,
+): Promise<{ videoIds: string[]; truncated: boolean }> {
+  const videoIds: string[] = [];
+  const seen = new Set<string>();
+  let pageToken: string | null = null;
+  let pages = 0;
+  let truncated = false;
+  let reachedWindowStart = false;
+
+  while (!reachedWindowStart) {
+    if (pages >= YOUTUBE_UPLOADS_MAX_PAGES) {
+      if (pageToken !== null) truncated = true;
+      break;
+    }
+    const playlistUrl = buildUrl(YOUTUBE_DATA_API_BASE, "/playlistItems", {
+      part: "snippet,contentDetails",
+      playlistId,
+      maxResults: String(YOUTUBE_UPLOADS_PAGE_SIZE),
+      pageToken: pageToken ?? undefined,
+    });
+    const body = await requestGoogleJson(
+      ctx,
+      token,
+      playlistUrl,
+      "YouTube Data",
+    );
+    pages += 1;
+    for (const raw of itemsArray(body)) {
+      const item = parseUploadItem(raw);
+      if (!item) continue;
+      if (item.publishedAt !== null && item.publishedAt < windowStart) {
+        // The uploads playlist is reverse-chronological: the rest is older.
+        reachedWindowStart = true;
+        break;
+      }
+      if (seen.has(item.videoId)) continue;
+      seen.add(item.videoId);
+      videoIds.push(item.videoId);
+    }
+    if (reachedWindowStart) break;
+    const nextPageToken =
+      body && typeof body === "object"
+        ? stringValue((body as { nextPageToken?: unknown }).nextPageToken)
+        : null;
+    if (nextPageToken === null) break;
+    pageToken = nextPageToken;
+  }
+
+  return { videoIds, truncated };
+}
+
+/** Fetches video details in batches of 50 (`videos.list` limit). */
+async function fetchVideosByIds(
+  ctx: PlatformCollectContext,
+  token: string,
+  videoIds: readonly string[],
+): Promise<Record<string, unknown>[]> {
+  const videos: Record<string, unknown>[] = [];
+  for (let index = 0; index < videoIds.length; index += YOUTUBE_VIDEOS_BATCH_SIZE) {
+    const batch = videoIds.slice(index, index + YOUTUBE_VIDEOS_BATCH_SIZE);
+    const videosUrl = buildUrl(YOUTUBE_DATA_API_BASE, "/videos", {
+      part: "snippet,statistics,contentDetails",
+      id: batch.join(","),
+    });
+    const body = await requestGoogleJson(ctx, token, videosUrl, "YouTube Data");
+    for (const item of itemsArray(body)) {
+      if (item && typeof item === "object") {
+        videos.push(item as Record<string, unknown>);
+      }
+    }
+  }
+  return videos;
+}
+
 export async function collectYoutube(
   env: CollectEnv,
   ctx: PlatformCollectContext,
@@ -498,123 +767,73 @@ export async function collectYoutube(
   const collection = emptyCollection();
   const token = await getAccessToken(config, ctx);
   collection.notes.push(YOUTUBE_IMPRESSIONS_DEFERRED_MESSAGE);
+  collection.notes.push(YOUTUBE_COUNTRY_UNAVAILABLE_MESSAGE);
 
-  // 1) Channel snapshot (subscriberCount rounded to 3 significant digits by YouTube).
-  const statsUrl = buildUrl(YOUTUBE_DATA_API_BASE, "/channels", {
-    part: "statistics",
+  // 1) Channel snapshot (subscriberCount is rounded to 3 significant digits by
+  //    YouTube) and uploads playlist, in a single Data API call.
+  const channelUrl = buildUrl(YOUTUBE_DATA_API_BASE, "/channels", {
+    part: "contentDetails,statistics",
     id: config.channelId,
   });
-  const statsBody = await requestGoogleJson(ctx, token, statsUrl, "YouTube Data");
-  const statsItems =
-    statsBody && typeof statsBody === "object" && Array.isArray((statsBody as { items?: unknown }).items)
-      ? ((statsBody as { items: unknown[] }).items)
-      : [];
-  const firstChannel = statsItems[0];
+  const channelBody = await requestGoogleJson(
+    ctx,
+    token,
+    channelUrl,
+    "YouTube Data",
+  );
+  const firstChannel = itemsArray(channelBody)[0];
   if (!firstChannel || typeof firstChannel !== "object") {
     throw new YouTubeApiError(
       `YouTube Data: canal ${config.channelId} no encontrado`,
       200,
     );
   }
+  const channelRecord = firstChannel as {
+    statistics?: unknown;
+    contentDetails?: { relatedPlaylists?: { uploads?: unknown } };
+  };
   const channelStatistics =
-    (firstChannel as { statistics?: unknown }).statistics &&
-    typeof (firstChannel as { statistics?: unknown }).statistics === "object"
-      ? ((firstChannel as { statistics: Record<string, unknown> }).statistics)
+    channelRecord.statistics && typeof channelRecord.statistics === "object"
+      ? (channelRecord.statistics as Record<string, unknown>)
       : {};
   const subscriberSnapshot = numericString(channelStatistics.subscriberCount);
+  const uploadsPlaylistId = stringValue(
+    channelRecord.contentDetails?.relatedPlaylists?.uploads,
+  );
 
-  // 2) Uploads playlist -> playlist items -> videos.
-  const uploadsUrl = buildUrl(YOUTUBE_DATA_API_BASE, "/channels", {
-    part: "contentDetails",
-    id: config.channelId,
-  });
-  const uploadsBody = await requestGoogleJson(ctx, token, uploadsUrl, "YouTube Data");
-  const uploadsItems =
-    uploadsBody && typeof uploadsBody === "object" && Array.isArray((uploadsBody as { items?: unknown }).items)
-      ? ((uploadsBody as { items: unknown[] }).items)
-      : [];
-  const uploadsFirst = uploadsItems[0];
-  const uploadsPlaylistId =
-    uploadsFirst && typeof uploadsFirst === "object"
-      ? stringValue(
-          (
-            (
-              (uploadsFirst as { contentDetails?: { relatedPlaylists?: { uploads?: unknown } } })
-                .contentDetails ?? {}
-            ).relatedPlaylists ?? {}
-          ).uploads,
-        )
-      : null;
-
-  let videoIds: string[] = [];
-  if (uploadsPlaylistId) {
-    const playlistUrl = buildUrl(YOUTUBE_DATA_API_BASE, "/playlistItems", {
-      part: "snippet,contentDetails",
-      playlistId: uploadsPlaylistId,
-      maxResults: "50",
-    });
-    const playlistBody = await requestGoogleJson(
+  // 2) Posts: uploads playlist (paginated) + videos.list (batches of 50).
+  const windowStart = addDays(ctx.today, -(YOUTUBE_POSTS_LOOKBACK_DAYS - 1));
+  const postsById = new Map<string, StoredPostRow>();
+  if (uploadsPlaylistId !== null) {
+    const { videoIds, truncated } = await fetchUploadVideoIds(
       ctx,
       token,
-      playlistUrl,
-      "YouTube Data",
+      uploadsPlaylistId,
+      windowStart,
     );
-    const playlistItems =
-      playlistBody &&
-      typeof playlistBody === "object" &&
-      Array.isArray((playlistBody as { items?: unknown }).items)
-        ? ((playlistBody as { items: unknown[] }).items)
-        : [];
-    videoIds = playlistItems
-      .map((item) => {
-        if (!item || typeof item !== "object") return null;
-        const record = item as {
-          contentDetails?: { videoId?: unknown };
-          snippet?: { resourceId?: { videoId?: unknown } };
-        };
-        return (
-          stringValue(record.contentDetails?.videoId) ??
-          stringValue(record.snippet?.resourceId?.videoId)
-        );
-      })
-      .filter((id): id is string => id !== null);
-  }
-
-  const windowStart = addDays(ctx.today, -89);
-  const posts: StoredPostRow[] = [];
-  if (videoIds.length > 0) {
-    const videosUrl = buildUrl(YOUTUBE_DATA_API_BASE, "/videos", {
-      part: "snippet,statistics,contentDetails",
-      id: videoIds.slice(0, 50).join(","),
-    });
-    const videosBody = await requestGoogleJson(
-      ctx,
-      token,
-      videosUrl,
-      "YouTube Data",
-    );
-    const videosItems =
-      videosBody &&
-      typeof videosBody === "object" &&
-      Array.isArray((videosBody as { items?: unknown }).items)
-        ? ((videosBody as { items: unknown[] }).items)
-        : [];
-    for (const item of videosItems) {
-      if (!item || typeof item !== "object") continue;
-      const post = mapYoutubeVideo(item as Record<string, unknown>);
+    if (truncated) {
+      collection.notes.push(
+        `publicaciones: se alcanzó el límite de ${YOUTUBE_UPLOADS_MAX_PAGES} páginas de la playlist de subidas; las más antiguas de los últimos ${YOUTUBE_POSTS_LOOKBACK_DAYS} días no se refrescan.`,
+      );
+    }
+    const videos = await fetchVideosByIds(ctx, token, videoIds);
+    for (const video of videos) {
+      const post = mapYoutubeVideo(video);
       if (!post || post.publishedAt === null) continue;
       if (post.publishedAt < windowStart || post.publishedAt > ctx.today) continue;
-      posts.push(post);
+      postsById.set(post.postId, post);
     }
   }
-  collection.posts = posts;
+  collection.posts = [...postsById.values()];
   const postsByDate = new Map<IsoDate, number>();
-  for (const post of posts) {
+  for (const post of collection.posts) {
     if (post.publishedAt === null) continue;
     postsByDate.set(post.publishedAt, (postsByDate.get(post.publishedAt) ?? 0) + 1);
   }
 
-  // 3) Daily Analytics.
+  // 3) Daily Analytics. YouTube Analytics has no 30-day window limit (probed
+  //    2026-12-15: 90 and even 365 days with `dimensions=day` answer 200 in a
+  //    single request), so no chunking is needed.
   const dailyRows = await queryAnalytics(ctx, token, {
     startDate: ctx.since,
     endDate: ctx.today,
@@ -623,44 +842,36 @@ export async function collectYoutube(
   });
   const dailyByDay = indexByDay(dailyRows);
 
-  // 4) Shorts vs long daily split (two filtered queries).
-  const shortsRows = await queryAnalytics(ctx, token, {
+  // 4) Shorts vs long daily split: one query using the creatorContentType
+  //    dimension (`filters=creatorContentType==SHORTS` is rejected with 400).
+  const splitRows = await queryAnalytics(ctx, token, {
     startDate: ctx.since,
     endDate: ctx.today,
-    dimensions: "day",
-    metrics: ["views", "estimatedMinutesWatched"],
-    filters: "creatorContentType==SHORTS",
+    dimensions: "day,creatorContentType",
+    metrics: SPLIT_METRICS,
   });
-  const longRows = await queryAnalytics(ctx, token, {
-    startDate: ctx.since,
-    endDate: ctx.today,
-    dimensions: "day",
-    metrics: ["views", "estimatedMinutesWatched"],
-    filters: "creatorContentType==VIDEO_ON_DEMAND",
-  });
-  const shortsByDay = indexByDay(shortsRows);
-  const longByDay = indexByDay(longRows);
+  const splitByDay = bucketTotalsByDay(splitRows, true).byDay;
 
-  // 5) Daily rows, deriving followers backwards from the snapshot.
-  const dateSet = new Set<IsoDate>([ctx.today, ...postsByDate.keys()]);
-  for (const day of dailyByDay.keys()) dateSet.add(day);
-  for (const day of shortsByDay.keys()) dateSet.add(day);
-  for (const day of longByDay.keys()) dateSet.add(day);
-  const dates = [...dateSet]
-    .filter((day) => day >= ctx.since && day <= ctx.today)
-    .sort();
+  // 5) Daily rows. Analytics lags 2-3 days, so the newest days have no
+  //    Analytics row: their metric values stay null (never 0). Followers are
+  //    derived from today's snapshot walking backwards with the net subscriber
+  //    change of each day; days without a row carry the last known total.
+  const dates = eachDay(
+    ctx.since <= ctx.today ? ctx.since : ctx.today,
+    ctx.today,
+  );
 
   const followersByDay = new Map<IsoDate, number>();
   if (subscriberSnapshot !== null && dates.length > 0) {
-    const minDate = dates[0];
     followersByDay.set(ctx.today, subscriberSnapshot);
     let total = subscriberSnapshot;
     let cursor = ctx.today;
-    while (cursor > minDate) {
+    while (cursor > dates[0]) {
       const row = dailyByDay.get(cursor);
-      const gained = rowNumber(row, "subscribersGained") ?? 0;
-      const lost = rowNumber(row, "subscribersLost") ?? 0;
-      total -= gained - lost;
+      const gained = rowNumber(row, "subscribersGained");
+      const lost = rowNumber(row, "subscribersLost");
+      const net = (gained ?? 0) - (lost ?? 0);
+      total -= net;
       cursor = addDays(cursor, -1);
       followersByDay.set(cursor, total);
     }
@@ -668,11 +879,8 @@ export async function collectYoutube(
 
   collection.daily = dates.map((day): DailyMetricRow => {
     const row = dailyByDay.get(day);
-    const shorts = shortsByDay.get(day);
-    const long = longByDay.get(day);
+    const split = splitByDay.get(day);
     const minutes = rowNumber(row, "estimatedMinutesWatched");
-    const shortsMinutes = rowNumber(shorts, "estimatedMinutesWatched");
-    const longMinutes = rowNumber(long, "estimatedMinutesWatched");
     return {
       platform: "youtube",
       day,
@@ -685,14 +893,13 @@ export async function collectYoutube(
         comments: rowNumber(row, "comments"),
         avgViewDuration: rowNumber(row, "averageViewDuration"),
         audienceRetention: rowNumber(row, "averageViewPercentage"),
-        watchHours: minutes === null ? null : minutes / 60,
+        watchHours: hoursFromMinutes(minutes),
         subscribersGained: rowNumber(row, "subscribersGained"),
         subscribersLost: rowNumber(row, "subscribersLost"),
-        shortsViews: rowNumber(shorts, "views"),
-        longViews: rowNumber(long, "views"),
-        shortsWatchHours:
-          shortsMinutes === null ? null : shortsMinutes / 60,
-        longWatchHours: longMinutes === null ? null : longMinutes / 60,
+        shortsViews: split?.shorts.views ?? null,
+        longViews: split?.long.views ?? null,
+        shortsWatchHours: hoursFromMinutes(split?.shorts.minutes ?? null),
+        longWatchHours: hoursFromMinutes(split?.long.minutes ?? null),
       },
     };
   });
@@ -706,7 +913,7 @@ export async function collectYoutube(
   }));
 
   // 6) Period extras: exact source-windowed Analytics queries (never summed
-  //    daily averages).
+  //    daily averages) plus the same window grouped by creatorContentType.
   const periodExtras: PeriodExtrasRow[] = [];
   for (const window of ctx.windows) {
     const totals = await queryAnalytics(ctx, token, {
@@ -715,38 +922,29 @@ export async function collectYoutube(
       metrics: WINDOW_TOTAL_METRICS,
     });
     const totalsRow = totals[0];
-    const windowMinutes = rowNumber(totalsRow, "estimatedMinutesWatched");
-    const shorts = await queryAnalytics(ctx, token, {
+    const split = await queryAnalytics(ctx, token, {
       startDate: window.from,
       endDate: window.to,
-      metrics: ["views", "estimatedMinutesWatched"],
-      filters: "creatorContentType==SHORTS",
+      dimensions: "creatorContentType",
+      metrics: SPLIT_METRICS,
     });
-    const long = await queryAnalytics(ctx, token, {
-      startDate: window.from,
-      endDate: window.to,
-      metrics: ["views", "estimatedMinutesWatched"],
-      filters: "creatorContentType==VIDEO_ON_DEMAND",
-    });
-    const shortsRow = shorts[0];
-    const longRow = long[0];
-    const shortsMinutes = rowNumber(shortsRow, "estimatedMinutesWatched");
-    const longMinutes = rowNumber(longRow, "estimatedMinutesWatched");
+    const buckets = bucketTotalsByDay(split, false).totals;
     periodExtras.push({
       platform: "youtube",
       fromDate: window.from,
       toDate: window.to,
       extras: {
-        watchHours: windowMinutes === null ? null : windowMinutes / 60,
+        watchHours: hoursFromMinutes(
+          rowNumber(totalsRow, "estimatedMinutesWatched"),
+        ),
         avgViewDuration: rowNumber(totalsRow, "averageViewDuration"),
         audienceRetention: rowNumber(totalsRow, "averageViewPercentage"),
         likes: rowNumber(totalsRow, "likes"),
         comments: rowNumber(totalsRow, "comments"),
-        shortsViews: rowNumber(shortsRow, "views"),
-        longViews: rowNumber(longRow, "views"),
-        shortsWatchHours:
-          shortsMinutes === null ? null : shortsMinutes / 60,
-        longWatchHours: longMinutes === null ? null : longMinutes / 60,
+        shortsViews: buckets.shorts.views,
+        longViews: buckets.long.views,
+        shortsWatchHours: hoursFromMinutes(buckets.shorts.minutes),
+        longWatchHours: hoursFromMinutes(buckets.long.minutes),
         // Reporting API bulk reports are deferred (see status note).
         impressions: null,
         thumbnailCtr: null,
@@ -755,12 +953,16 @@ export async function collectYoutube(
   }
   collection.periodExtras = periodExtras;
 
-  // 7) Demographics: three Analytics queries for the last 30 days.
+  // 7) Demographics: ageGroup + gender for the last 30 days. `country` is not
+  //    a supported query, so it is never requested (see status note).
   const demographicsStart = addDays(ctx.today, -29);
-  const demographicQueries: Array<{ dimension: string; kind: DemographicKind }> = [
-    { dimension: "ageGroup", kind: "age" },
-    { dimension: "gender", kind: "gender" },
-    { dimension: "country", kind: "country" },
+  const demographicQueries: Array<{
+    dimension: string;
+    kind: DemographicKind;
+    mapLabel: (raw: string) => string;
+  }> = [
+    { dimension: "ageGroup", kind: "age", mapLabel: mapYoutubeAgeLabel },
+    { dimension: "gender", kind: "gender", mapLabel: mapYoutubeGenderLabel },
   ];
   const demographics: DemographicRow[] = [];
   for (const query of demographicQueries) {
@@ -772,8 +974,9 @@ export async function collectYoutube(
     });
     for (const row of rows) {
       const rawLabel = row[query.dimension];
-      const label =
+      const raw =
         typeof rawLabel === "string" ? rawLabel.trim() : String(rawLabel ?? "");
+      const label = raw.length > 0 ? query.mapLabel(raw) : "";
       const pct = rowNumber(row, "viewerPercentage");
       if (!label || pct === null || pct <= 0) continue;
       demographics.push({

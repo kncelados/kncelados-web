@@ -295,15 +295,19 @@ export const YOUTUBE_METRICS: PlatformMetricSpec[] = [
     id: "impressions",
     label: "Impresiones",
     format: "integer",
-    state: "api",
-    note: "Impresiones de miniaturas (video_thumbnail_impressions): se obtienen del informe masivo de la YouTube Reporting API (channel_reach_combined_a1), que necesita un job programado propio. Una impresión no equivale a una persona alcanzada.",
+    state: "unavailable",
+    note: "Impresiones de miniaturas (video_thumbnail_impressions): solo existen en el informe masivo de la YouTube Reporting API (channel_reach_combined_a1, job programado pendiente). La Analytics API rechaza la métrica impressions (400 Unknown identifier). Una impresión no equivale a una persona alcanzada.",
+    unavailableReason:
+      "Pendiente del job de informes masivos de la YouTube Reporting API (impresiones: pendiente (informes masivos)).",
   },
   {
     id: "thumbnailCtr",
     label: "CTR de miniaturas",
     format: "percentPoints",
-    state: "api",
-    note: "Clics en miniaturas divididos entre impresiones (video_thumbnail_impressions_ctr del informe masivo de la Reporting API, con job programado propio).",
+    state: "unavailable",
+    note: "Clics en miniaturas divididos entre impresiones (video_thumbnail_impressions_ctr del informe masivo channel_reach_combined_a1 de la YouTube Reporting API, job programado pendiente). La Analytics API rechaza impressionsCtr (400 Unknown identifier).",
+    unavailableReason:
+      "Pendiente del job de informes masivos de la YouTube Reporting API (CTR: pendiente (informes masivos)).",
   },
   {
     id: "audienceRetention",
@@ -332,7 +336,7 @@ export const YOUTUBE_METRICS: PlatformMetricSpec[] = [
     format: "integer",
     group: "Shorts frente a episodios completos",
     state: "api",
-    note: "Visualizaciones de Shorts (dimensión creatorContentType = SHORTS).",
+    note: "Visualizaciones de Shorts (dimensión creatorContentType = shorts; la forma con filters se rechaza con 400).",
   },
   {
     id: "longViews",
@@ -340,7 +344,7 @@ export const YOUTUBE_METRICS: PlatformMetricSpec[] = [
     format: "integer",
     group: "Shorts frente a episodios completos",
     state: "api",
-    note: "Visualizaciones de vídeos de formato largo (creatorContentType = VIDEO_ON_DEMAND).",
+    note: "Visualizaciones de vídeos de formato largo (dimensión creatorContentType = videoOnDemand, junto con cualquier otro tipo que no sea shorts).",
   },
   {
     id: "shortsWatchHours",
@@ -348,7 +352,7 @@ export const YOUTUBE_METRICS: PlatformMetricSpec[] = [
     format: "hours",
     group: "Shorts frente a episodios completos",
     state: "api",
-    note: "Minutos estimados de reproducción de Shorts divididos entre 60.",
+    note: "Minutos estimados de reproducción de Shorts (creatorContentType = shorts) divididos entre 60.",
   },
   {
     id: "longWatchHours",
@@ -356,7 +360,7 @@ export const YOUTUBE_METRICS: PlatformMetricSpec[] = [
     format: "hours",
     group: "Shorts frente a episodios completos",
     state: "api",
-    note: "Minutos estimados de reproducción de vídeos largos divididos entre 60.",
+    note: "Minutos estimados de reproducción de vídeos largos (creatorContentType distinto de shorts) divididos entre 60.",
   },
 ];
 
@@ -494,6 +498,15 @@ export function findMetricSpec(
 ): PlatformMetricSpec | undefined {
   return PLATFORM_METRICS[platform].find((m) => m.id === id);
 }
+
+/**
+ * Status note for the YouTube collector: the Analytics API rejects
+ * `dimensions=country` with 400 "The query is not supported", so country
+ * demographics (and therefore the Spanish-audience share) are unavailable and
+ * are never invented.
+ */
+export const YOUTUBE_DEMOGRAPHICS_NOTE =
+  "demografía por país: no disponible (YouTube Analytics rechaza dimensions=country: «The query is not supported»).";
 
 /** Tooltip text for table cells where the platform does not expose reach. */
 export const REACH_UNAVAILABLE: Partial<Record<PlatformId, string>> = {

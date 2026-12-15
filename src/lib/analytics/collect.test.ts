@@ -14,7 +14,11 @@ import {
   type CollectPlatformId,
   type PlatformCollector,
 } from "./collect";
-import type { PlatformCollection, PlatformCollectContext } from "./providers/types";
+import type {
+  FetchLike,
+  PlatformCollection,
+  PlatformCollectContext,
+} from "./providers/types";
 import { buildCollectWindows } from "./providers/types";
 import { createCronHandlers } from "../../pages/api/cron/analytics";
 
@@ -172,6 +176,83 @@ describe("collect orchestrator", () => {
     expect(computeSince("2026-03-14", TODAY)).toBe("2026-03-12");
     expect(computeSince("2026-03-15", TODAY)).toBe("2026-03-13");
     expect(computeSince("2026-03-01", TODAY)).toBe("2026-03-12");
+  });
+
+  test("youtube re-fetches a wider window because its Analytics lags 2-3 days", async () => {
+    const today = TODAY;
+    const lastStored = addDays(today, -1);
+    const dataset: PlatformDailyData[] = [
+      {
+        platform: "instagram",
+        days: [
+          {
+            platform: "instagram",
+            day: lastStored,
+            followers: 100,
+            views: null,
+            reach: null,
+            posts: 0,
+            extras: {},
+          },
+        ],
+      },
+      {
+        platform: "facebook",
+        days: [
+          {
+            platform: "facebook",
+            day: lastStored,
+            followers: 100,
+            views: null,
+            reach: null,
+            posts: 0,
+            extras: {},
+          },
+        ],
+      },
+      {
+        platform: "youtube",
+        days: [
+          {
+            platform: "youtube",
+            day: lastStored,
+            followers: 100,
+            views: null,
+            reach: null,
+            posts: 0,
+            extras: {},
+          },
+        ],
+      },
+    ];
+    const store = createSpyStore({ dataset });
+    const seen = new Map<string, PlatformCollectContext>();
+    const capture = (platform: CollectPlatformId): PlatformCollector =>
+      async (_env, ctx) => {
+        seen.set(platform, ctx);
+        return stubCollection(platform, [TODAY]);
+      };
+
+    await runCollect(FULL_ENV, {
+      now: NOW,
+      store,
+      log: () => {},
+      collectors: stubCollectors({
+        instagram: capture("instagram"),
+        facebook: capture("facebook"),
+        youtube: capture("youtube"),
+      }),
+    });
+
+    // Meta keeps the 2-3 day window; YouTube looks back 6 days (today - 5).
+    expect(seen.get("instagram")?.since).toBe(addDays(today, -3));
+    expect(seen.get("facebook")?.since).toBe(addDays(today, -3));
+    expect(seen.get("youtube")?.since).toBe(addDays(today, -5));
+    // The public helper keeps its defaults for other callers.
+    expect(computeSince(lastStored, today)).toBe(addDays(today, -3));
+    expect(
+      computeSince(lastStored, today, { recheckDays: 5, trailingDays: 5 }),
+    ).toBe(addDays(today, -5));
   });
 
   test("a platform without stored days gets the 90-day backfill since", async () => {
@@ -451,6 +532,234 @@ describe("collect orchestrator", () => {
     await expect(runCollect({}, { now: NOW, log: () => {} })).rejects.toThrow(
       /Supabase no está configurado/,
     );
+  });
+
+  test("youtube end-to-end: 90-day backfill, lagging days stored as null and status notes persisted", async () => {
+    const store = createSpyStore();
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    const table = (columns: string[], rows: unknown[][]) => ({
+      columnHeaders: columns.map((name) => ({ name })),
+      rows,
+    });
+    const analyticsCalls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = new URL(
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url,
+      );
+      if (url.hostname === "oauth2.googleapis.com") {
+        return json({ access_token: "token", expires_in: 3600 });
+      }
+      if (url.pathname === "/youtube/v3/channels") {
+        return json({
+          items: [
+            {
+              id: "channel",
+              statistics: { subscriberCount: "1230" },
+              contentDetails: { relatedPlaylists: { uploads: "UU1" } },
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/youtube/v3/playlistItems") {
+        return json({
+          items: [
+            {
+              contentDetails: {
+                videoId: "v1",
+                videoPublishedAt: "2026-03-14T10:00:00Z",
+              },
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/youtube/v3/videos") {
+        return json({
+          items: [
+            {
+              id: "v1",
+              snippet: { title: "Short", publishedAt: "2026-03-14T10:00:00Z" },
+              statistics: { viewCount: "100", likeCount: "5", commentCount: "1" },
+              contentDetails: { duration: "PT45S" },
+            },
+          ],
+        });
+      }
+      const dimensions = url.searchParams.get("dimensions");
+      const metrics = url.searchParams.get("metrics") ?? "";
+      analyticsCalls.push(
+        `${dimensions ?? "window"}|${url.searchParams.get("startDate")}`,
+      );
+      if (dimensions === "day,creatorContentType") {
+        return json(
+          table(
+            ["day", "creatorContentType", "views", "estimatedMinutesWatched"],
+            [["2026-03-13", "shorts", 40, 20]],
+          ),
+        );
+      }
+      if (dimensions === "day") {
+        return json(
+          table(
+            [
+              "day",
+              "views",
+              "estimatedMinutesWatched",
+              "averageViewDuration",
+              "averageViewPercentage",
+              "likes",
+              "comments",
+              "subscribersGained",
+              "subscribersLost",
+            ],
+            [["2026-03-13", 60, 120, 40, 35, 10, 2, 3, 1]],
+          ),
+        );
+      }
+      if (dimensions === "creatorContentType") {
+        return json(
+          table(
+            ["creatorContentType", "views", "estimatedMinutesWatched"],
+            [["shorts", 300, 180]],
+          ),
+        );
+      }
+      if (dimensions === "ageGroup") {
+        return json(
+          table(["ageGroup", "viewerPercentage"], [["age65-", 10]]),
+        );
+      }
+      if (dimensions === "gender") {
+        return json(table(["gender", "viewerPercentage"], [["male", 90]]));
+      }
+      if (dimensions === null && metrics.includes("averageViewDuration")) {
+        return json(
+          table(
+            [
+              "views",
+              "estimatedMinutesWatched",
+              "averageViewDuration",
+              "averageViewPercentage",
+              "likes",
+              "comments",
+            ],
+            [[1000, 600, 48, 39, 80, 12]],
+          ),
+        );
+      }
+      return json(table([], []));
+    };
+
+    const report = await runCollect(FULL_ENV, {
+      now: NOW,
+      store,
+      fetchImpl,
+      sleep: async () => {},
+      log: () => {},
+      collectors: {
+        instagram: async () => stubCollection("instagram", [TODAY]),
+        facebook: async () => stubCollection("facebook", [TODAY]),
+      },
+    });
+
+    expect(report.platform.youtube.state).toBe("ok");
+    // 90-day backfill: since = today - 89, one row per day.
+    expect(analyticsCalls).toContain("day|2025-12-16");
+    const dailyCalls = (store.args.upsertDaily ?? []) as Array<
+      Array<{
+        platform: string;
+        day: string;
+        followers: number | null;
+        views: number | null;
+        posts: number | null;
+        extras: Record<string, number | null>;
+      }>
+    >;
+    const youtubeDaily = dailyCalls
+      .flat()
+      .filter((row) => row.platform === "youtube");
+    expect(youtubeDaily).toHaveLength(90);
+    expect(youtubeDaily[0].day).toBe("2025-12-16");
+    const withData = youtubeDaily.find((row) => row.day === "2026-03-13");
+    expect(withData?.views).toBe(60);
+    expect(withData?.extras.watchHours).toBe(2);
+    expect(withData?.extras.shortsViews).toBe(40);
+    expect(withData?.extras.longViews).toBeNull();
+    // Lagging days (no Analytics row) stay null, never 0.
+    const lagDay = youtubeDaily.find((row) => row.day === "2026-03-15");
+    expect(lagDay?.views).toBeNull();
+    expect(lagDay?.extras.watchHours).toBeNull();
+    expect(lagDay?.followers).toBe(1230);
+
+    const extrasCalls = (store.args.upsertPeriodExtras ?? []) as Array<
+      Array<{
+        platform: string;
+        fromDate: string;
+        extras: Record<string, number | null>;
+      }>
+    >;
+    const youtubeExtras = extrasCalls
+      .flat()
+      .filter((row) => row.platform === "youtube");
+    expect(youtubeExtras).toHaveLength(3);
+    expect(youtubeExtras[0].extras).toMatchObject({
+      watchHours: 10,
+      shortsViews: 300,
+      longViews: null,
+      longWatchHours: null,
+      impressions: null,
+      thumbnailCtr: null,
+    });
+
+    const demographicsCalls = (store.args.upsertDemographics ?? []) as Array<
+      Array<{ platform: string; kind: string; label: string; share: number }>
+    >;
+    const youtubeDemographics = demographicsCalls
+      .flat()
+      .filter((row) => row.platform === "youtube");
+    expect(youtubeDemographics).toContainEqual({
+      platform: "youtube",
+      kind: "age",
+      label: "65+",
+      share: 0.1,
+    });
+    expect(youtubeDemographics).toContainEqual({
+      platform: "youtube",
+      kind: "gender",
+      label: "Hombres",
+      share: 0.9,
+    });
+    expect(youtubeDemographics.some((row) => row.kind === "country")).toBe(
+      false,
+    );
+
+    const postsCalls = (store.args.upsertPosts ?? []) as Array<
+      Array<{ platform: string; postId: string; type: string }>
+    >;
+    const youtubePosts = postsCalls
+      .flat()
+      .filter((row) => row.platform === "youtube");
+    expect(youtubePosts).toHaveLength(1);
+    expect(youtubePosts[0]).toMatchObject({ postId: "v1", type: "short" });
+
+    const statuses = (store.args.setPlatformStatus ?? []) as Array<{
+      platform: string;
+      state: string;
+      message: string | null;
+    }>;
+    const youtubeStatus = statuses.find((s) => s.platform === "youtube");
+    expect(youtubeStatus?.state).toBe("ok");
+    expect(youtubeStatus?.message).toContain(
+      "impressions: pendiente (informes masivos)",
+    );
+    expect(youtubeStatus?.message).toContain("demografía por país");
   });
 });
 

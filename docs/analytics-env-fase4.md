@@ -141,8 +141,12 @@ mensaje, conserva el `lastUpdated` del último éxito y **no** aborta las demás
 1. **Ventana de re-captura** por plataforma:
    `since = max(último día almacenado − 2, hoy − 3 días)` (fechas Europe/Madrid).
    Se reescriben los últimos 2-3 días para absorber la latencia de 24-48 h de
-   las APIs. **Sin histórico previo** la primera colecta hace un **backfill de
-   90 días** (`since = hoy − 89`): los colectores trocean las consultas de
+   las APIs. **YouTube** usa una ventana más ancha (`max(último − 5, hoy − 5)`,
+   es decir 6 días) porque su Analytics tarda 2-3 días: un día se guarda con
+   `null` antes de que sus métricas se publiquen y hay que volver a pedirlo
+   cuando llegan. **Sin histórico previo** la primera colecta hace un
+   **backfill de 90 días** (`since = hoy − 89`): los colectores trocean las
+   consultas de
    Instagram en ventanas de ≤ 30 días (límite de la Graph API) y así se
    reconstruyen la serie diaria y las ventanas 7/30/90.
 2. **Escritura idempotente** vía `AnalyticsStore`:
@@ -292,49 +296,118 @@ Sondeo de solo lectura contra la cuenta real (`kncelados`) con la Graph API
   con los campos usados; `view_count` en media devuelve error 36104 (Business
   Discovery), así que las visualizaciones por publicación quedan `null`.
 
+### API real verificada — YouTube (2026-12-15)
+
+Sondeo de solo lectura contra el canal real `Kncelados`
+(`UCE-eoLCXj4QYxuA2zaBquew`, 153.000 suscriptores, 1.656 vídeos) con YouTube
+Data API v3 y YouTube Analytics API v2:
+
+- **Token**: `POST https://oauth2.googleapis.com/token` (refresh) responde 200
+  con `access_token` y `expires_in: 3599`.
+- **Data API v3**: `channels?part=contentDetails,statistics&id=<canal>` →
+  200 con `subscriberCount: "153000"` (redondeado a 3 cifras significativas) y
+  `contentDetails.relatedPlaylists.uploads`. `playlistItems` devuelve 50 ítems
+  por página en orden inverso al cronológico (`nextPageToken`; 1.823 ítems
+  totales, 6 páginas y 250 vídeos dentro de los últimos 90 días en el sondeo).
+  `videos?part=snippet,statistics,contentDetails&id=…` acepta 50 ids por
+  petición.
+- **Analytics diaria (latencia 2-3 días)**: `dimensions=day` con `views`,
+  `estimatedMinutesWatched`, `averageViewDuration`, `averageViewPercentage`,
+  `likes`, `comments`, `subscribersGained`, `subscribersLost` → 200, pero la
+  última fila disponible era 2026-12-12 en un sondeo del 2026-12-15. Los días
+  sin fila se guardan `null` (nunca 0). `likes` puede ser negativo en un día
+  (se guarda tal cual lo devuelve la API).
+- **Sin límite de 30 días**: a diferencia de la Graph API de Meta, YouTube
+  Analytics responde 200 a rangos largos con `dimensions=day` (probado 90 días
+  → 87 filas, y 365 días → 363 filas en una sola petición). No hace falta
+  trocear rangos.
+- **Shorts vs episodios (dimensión, no filtro)**: `filters=creatorContentType==SHORTS`
+  responde **400** «Invalid value (SHORTS) given in field parameters.filters».
+  La forma válida es la **dimensión**:
+  `dimensions=day,creatorContentType&metrics=views,estimatedMinutesWatched` →
+  200 (174 filas para 90 días) y `dimensions=creatorContentType` sin día → 200
+  con 2 filas. Valores distintos observados: `shorts` y `videoOnDemand` (no
+  había `liveStream` en la ventana). La suma de ambos coincide con el total del
+  canal (p. ej. 2026-11-16: 76.336 + 4.993 = 81.329 vistas; 30 días:
+  1.049.818 + 98.750 = 1.148.568). Cualquier valor distinto de `shorts` se
+  cuenta como formato largo.
+- **Demografía**: `dimensions=ageGroup&metrics=viewerPercentage` → 200 (7 filas:
+  `age13-17` … `age65-`); `dimensions=gender` → 200 (`female`, `male`,
+  `genderUserSpecified`). **`dimensions=country` → 400 «The query is not
+  supported»**: no hay demografía por país por API (se omite con nota de estado;
+  nunca se inventa ni se deduce el porcentaje de audiencia española).
+- **Impresiones y CTR**: `metrics=impressions,impressionsCtr` en Analytics →
+  **400 «Unknown identifier (impressions)»**. Siguen aplazadas a los informes
+  masivos de la YouTube Reporting API
+  (`impressions: pendiente (informes masivos)`).
+- **Duración de Shorts**: el límite actual de YouTube Shorts es de 3 minutos,
+  así que el tipo se decide con `duración ≤ 180 s` → `short` (p. ej. `PT3M` es
+  un Short y `PT3M1S` un vídeo).
+
 ## 6. Supuestos y decisiones de integridad (YouTube)
 
 - **Token**: `POST /token` con `grant_type=refresh_token`,
   `refresh_token`, `client_id`, `client_secret` (form-urlencoded). Caché en
   memoria por proceso.
-- **Suscriptores**: `channels?part=statistics` → `subscriberCount`. YouTube lo
-  **redondea a 3 cifras significativas** (comportamiento de la plataforma); se
-  guarda tal cual. La serie diaria hacia atrás se deriva de la instantánea
-  restando el neto (`subscribersGained − subscribersLost`) de Analytics de cada
-  día; los días sin fila de Analytics aportan 0.
+- **Suscriptores**: `channels?part=contentDetails,statistics&id=<canal>` →
+  `subscriberCount`. YouTube lo **redondea a 3 cifras significativas**
+  (comportamiento de la plataforma); se guarda tal cual. La serie diaria hacia
+  atrás se deriva de la instantánea de hoy restando el neto
+  (`subscribersGained − subscribersLost`) de Analytics de cada día; los días sin
+  fila de Analytics (latencia de 2-3 días) arrastran el último total conocido
+  (el redondeo de la instantánea deja ese desfase por debajo de su granularidad)
+  y sus métricas quedan `null`, nunca 0.
 - **Analytics diaria**: `dimensions=day` con `views`,
   `estimatedMinutesWatched`, `averageViewDuration`, `averageViewPercentage`,
   `likes`, `comments`, `subscribersGained`, `subscribersLost`. Las horas se
-  guardan como `estimatedMinutesWatched / 60`.
-- **Shorts vs episodios**: dos consultas diarias con
-  `filters=creatorContentType==SHORTS` y `creatorContentType==VIDEO_ON_DEMAND`
-  (`views`, `estimatedMinutesWatched`) → `shortsViews`, `longViews`,
-  `shortsWatchHours`, `longWatchHours` en los `extras` diarios.
-- **Extras de periodo (7/30/90)**: consultas de Analytics sobre la **ventana
-  exacta** (sin dimensiones) para `watchHours`, `avgViewDuration`,
-  `audienceRetention`, `likes`, `comments`, y consultas filtradas por
-  `creatorContentType` para Shorts/episodios. No se suman promedios diarios.
+  guardan como `estimatedMinutesWatched / 60`. Se escribe una fila por cada día
+  del rango pedido (`since` … hoy), con `null` en los días sin datos.
+- **Shorts vs episodios**: una sola consulta diaria con la dimensión
+  `dimensions=day,creatorContentType` (`views`, `estimatedMinutesWatched`) →
+  `shortsViews`, `longViews`, `shortsWatchHours`, `longWatchHours` en los
+  `extras` diarios. Los valores distintos de `shorts` (`videoOnDemand`,
+  `liveStream`, futuros) se agrupan en formato largo; un bucket ausente un día
+  concreto queda `null` (no 0). `filters=creatorContentType==SHORTS` está
+  prohibido: la API lo rechaza con 400.
+- **Extras de periodo (7/30/90)**: dos consultas de Analytics sobre la **ventana
+  exacta**: una sin dimensiones (`views`, `estimatedMinutesWatched`,
+  `averageViewDuration`, `averageViewPercentage`, `likes`, `comments`) para
+  `watchHours`, `avgViewDuration`, `audienceRetention`, `likes`, `comments`, y
+  otra con `dimensions=creatorContentType` para Shorts/episodios. No se suman
+  promedios diarios. Las claves de `extras` coinciden con los ids de métrica de
+  `availability.ts` (`watchHours`, `avgViewDuration`, `audienceRetention`,
+  `likes`, `comments`, `shortsViews`, `longViews`, `shortsWatchHours`,
+  `longWatchHours`, `impressions: null`, `thumbnailCtr: null`).
 - **Impresiones y CTR — APLAZADO**: solo existen en los informes masivos de la
   Reporting API (`channel_reach_basic_a1` / `channel_reach_combined_a1`), que
-  requieren un job programado propio. Hasta entonces se guardan como `null` y
-  el estado incluye la nota exacta
-  `impressions: pendiente (informes masivos)`.
+  requieren un job programado propio; la Analytics API responde 400 «Unknown
+  identifier» a `impressions` / `impressionsCtr`. Hasta entonces se guardan como
+  `null`, `availability.ts` las marca `unavailable` y el estado incluye la nota
+  exacta `impressions: pendiente (informes masivos)`.
 - **Alcance**: YouTube Analytics no expone personas únicas; `period_reach` se
   guarda `null` (las impresiones no son alcance).
-- **Demografía**: tres consultas de los últimos 30 días con
-  `dimensions=ageGroup`, `dimensions=gender` y `dimensions=country`,
-  `metrics=viewerPercentage`. Se guarda el **código etiqueta tal cual** lo
-  devuelve la API (`age18-24`, `male`, `ES`) y `share = viewerPercentage / 100`;
-  no se inventan nombres ni se renormaliza.
+- **Demografía**: dos consultas de los últimos 30 días con
+  `dimensions=ageGroup` y `dimensions=gender`, `metrics=viewerPercentage`.
+  `dimensions=country` responde 400 «The query is not supported»: se omite la
+  consulta (sin filas de país y, por tanto, sin `spainShare`) y el estado lleva
+  la nota «demografía por país: no disponible (YouTube Analytics rechaza
+  dimensions=country: «The query is not supported»).». Etiquetas traducidas
+  (`age` se elimina, `65-` → `65+`, `male` → `Hombres`, `female` → `Mujeres`,
+  `genderUserSpecified` → `Sin especificar`; cualquier otra se guarda tal cual
+  recortada) y `share = viewerPercentage / 100`; no se renormaliza.
 - **Publicaciones**: se descubre la playlist de subidas
-  (`channels?part=contentDetails` → `relatedPlaylists.uploads`), se leen sus
-  últimos 50 `playlistItems` y se enriquecen con
-  `videos?part=snippet,statistics,contentDetails`. El tipo se decide con la
-  duración ISO-8601: `≤ 60 s` → `short`, `> 60 s` → `video` (el parser admite
+  (`channels?part=contentDetails,statistics` → `relatedPlaylists.uploads`), se
+  pagina con `playlistItems` (50 por página) hasta encontrar un vídeo anterior
+  a `hoy − 89` o agotar las páginas (tope de 20 páginas → nota de truncado) y se
+  enriquece con `videos?part=snippet,statistics,contentDetails` en lotes de 50
+  ids. El tipo se decide con la duración ISO-8601: `≤ 180 s` → `short`,
+  `> 180 s` → `video` (los Shorts pueden durar hasta 3 minutos; el parser admite
   días/horas/minutos/segundos y decimales). Solo se guardan vídeos de los
-  últimos 90 días; `engagementRate = (likes + comments) / views`.
-- **Límites**: Data API v3 tiene 10.000 unidades/día por defecto; la cuota de
-  Analytics API conviene comprobarla en el proyecto (ver auditoría).
+  últimos 90 días; `engagementRate = (likes + comments) / views` y `shares`
+  queda `null`.
+- **Límites**: Data API v3 tiene 10.000 unidades/día por defecto (una colecta
+  completa gasta ~25: 1 `channels` + ~6 `playlistItems` + ~5 `videos`); la
+  cuota de Analytics API conviene comprobarla en el proyecto (ver auditoría).
 
 ## 7. Comprobaciones y pruebas
 
@@ -343,8 +416,11 @@ Sondeo de solo lectura contra la cuenta real (`kncelados`) con la Graph API
   seguidores, fallback de alcance de periodo, umbral demográfico, mapeo de
   publicaciones y engagement, `appsecret_proof`, reintento en 429 con cabecera
   de uso, timeout abortado, refresco y caché de token de YouTube, Analytics
-  diaria, filtros Shorts/episodios, demografía, duración ISO-8601, playlist de
-  subidas; troceado de ventanas de 30 días y backfill de 90 días de Instagram,
+  diaria, separación Shorts/episodios con la dimensión `creatorContentType`
+  (nunca `filters`), días con latencia en `null`, demografía traducida y omisión
+  de país con nota, paginación y lotes de 50 de la playlist de subidas, duración
+  ISO-8601 y umbral de 180 s; troceado de ventanas de 30 días y backfill de
+  90 días de Instagram,
   guardia de semántica de ventana (`total_value` idéntico en todas las ventanas
   → `null` + nota), demografía por dimensión con recuentos absolutos; `collect.ts`
   (aislamiento, ventana `since` con backfill de 90 días en la primera colecta,
@@ -361,6 +437,9 @@ Sondeo de solo lectura contra la cuenta real (`kncelados`) con la Graph API
 
 - TikTok (Business Accounts API con revisión de app) y Spotify (CSV manual).
 - Job programado de la Reporting API de YouTube para impresiones y CTR.
+- Demografía por país de YouTube: la Analytics API rechaza
+  `dimensions=country` (400), así que no hay países ni porcentaje de audiencia
+  española de YouTube hasta que exista otra fuente oficial.
 - Reconstruir un rango histórico antiguo más allá de la retención de la API
   (la primera colecta ya hace un backfill de 90 días; después se refrescan los
   últimos 2-3 días).

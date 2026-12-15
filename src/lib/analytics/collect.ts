@@ -1,8 +1,9 @@
 /**
  * Daily collect orchestrator: runs each platform family (Meta, YouTube), keeps
  * platforms isolated (one failure never aborts the others), re-fetches a small
- * trailing window because platform metrics have up to 48 h latency, and writes
- * through the `AnalyticsStore` contract (idempotent upserts).
+ * trailing window because platform metrics have latency (24-48 h for Meta, 2-3
+ * days for YouTube Analytics), and writes through the `AnalyticsStore` contract
+ * (idempotent upserts).
  */
 
 import { todayInMadrid } from "./format";
@@ -91,6 +92,17 @@ const PLATFORM_DEFINITIONS: readonly PlatformDefinition[] = [
 const TRAILING_DAYS = 3;
 const RECHECK_DAYS = 2;
 
+/**
+ * YouTube Analytics lags 2-3 days: a day is stored with `null` metrics before
+ * its data is published, so its re-fetch window must reach further back than
+ * the 2-3 days used for the 24-48 h latency of the Meta APIs.
+ */
+const PLATFORM_SINCE_OPTIONS: Partial<
+  Record<CollectPlatformId, ComputeSinceOptions>
+> = {
+  youtube: { recheckDays: 5, trailingDays: 5 },
+};
+
 const RECENT_LOOKBACK_DAYS = 7;
 /** First collection backfills up to the 90-day account-metric retention (IG). */
 const FIRST_COLLECT_DAYS = 90;
@@ -110,8 +122,16 @@ function findPlatformDays(
   return [...entry.days].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
+export interface ComputeSinceOptions {
+  /** Days re-read before the last stored day (default 2). */
+  recheckDays?: number;
+  /** Floor: never look further back than `today - trailingDays` (default 3). */
+  trailingDays?: number;
+}
+
 /**
- * Last stored day within the recent lookback -> `since = max(last - 2, today - 3d)`.
+ * Last stored day within the recent lookback -> `since = max(last - 2, today - 3d)`
+ * (or the platform-specific window when `options` overrides it).
  * Without stored data the first collection runs a 90-day backfill
  * (`today - 89`) so the daily series and the 7/30/90-day windows can be built
  * from the account-metric retention still available in the API.
@@ -119,10 +139,13 @@ function findPlatformDays(
 export function computeSince(
   lastStoredDay: IsoDate | null,
   today: IsoDate,
+  options: ComputeSinceOptions = {},
 ): IsoDate {
   if (lastStoredDay === null) return addDays(today, -(FIRST_COLLECT_DAYS - 1));
-  const floor = addDays(today, -TRAILING_DAYS);
-  return maxIsoDate(addDays(lastStoredDay, -RECHECK_DAYS), floor);
+  const recheckDays = options.recheckDays ?? RECHECK_DAYS;
+  const trailingDays = options.trailingDays ?? TRAILING_DAYS;
+  const floor = addDays(today, -trailingDays);
+  return maxIsoDate(addDays(lastStoredDay, -recheckDays), floor);
 }
 
 function findFollowersBaseline(
@@ -215,7 +238,11 @@ export async function runCollect(
 
     const rows = findPlatformDays(dailyData, platform);
     const lastStoredDay = rows.length > 0 ? rows[rows.length - 1].day : null;
-    const since = computeSince(lastStoredDay, today);
+    const since = computeSince(
+      lastStoredDay,
+      today,
+      PLATFORM_SINCE_OPTIONS[platform],
+    );
     const baseline = findFollowersBaseline(rows, addDays(since, -1));
 
     const ctx: PlatformCollectContext = {
