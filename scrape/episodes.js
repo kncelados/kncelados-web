@@ -1,5 +1,10 @@
 export const episodes = [
   {
+    episode: 50,
+    season: 4,
+    id: "DhLlfgTCtDo",
+  },
+  {
     episode: 49,
     season: 4,
     id: "9tZe1xOMrag",
