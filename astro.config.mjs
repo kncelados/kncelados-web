@@ -23,7 +23,8 @@ export default defineConfig({
   integrations: [
     sitemap({
       customPages,
-      filter: (page) => !page.includes("/player/"),
+      filter: (page) =>
+        !page.includes("/player/") && !page.includes("/analytics"),
     }),
     partytown(pt_opts),
   ],
