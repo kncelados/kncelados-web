@@ -7,7 +7,7 @@ registro ni recuperación de contraseña. Toda la validación ocurre en el servi
 
 | Variable | Contenido | Obligatoria |
 |---|---|---|
-| `ANALYTICS_PASSWORD_HASH` | Hash bcrypt (coste 12) de la contraseña única | Sí |
+| `ANALYTICS_PASSWORD_HASH` | Hash bcrypt (coste 12) de la contraseña única. El script lo imprime en **base64url** (sin `$`) para que Vite no lo expanda al cargar el fichero de entorno; también se acepta el bcrypt en claro o con los `$` escapados (`\$2b\$12\$…`) | Sí |
 | `ANALYTICS_SESSION_SECRET` | Secreto aleatorio de 32 bytes o más (base64url) | Sí |
 
 Si alguna falta o está vacía, el acceso privado se considera **no configurado**:
@@ -26,8 +26,18 @@ bun scripts/analytics-password.mjs "mi contraseña larga"
 
 - Mínimo 12 caracteres (el script rechaza longitudes menores).
 - Hashea con `bcryptjs` y coste 12.
-- Imprime `ANALYTICS_PASSWORD_HASH='...'` y, si no se le pasa ni existe ya,
-  `ANALYTICS_SESSION_SECRET='...'` (32 bytes aleatorios en base64url vía `node:crypto`).
+- Imprime `ANALYTICS_PASSWORD_HASH='...'` en **base64url** (sin `$`) y, si no se le
+  pasa ni existe ya, `ANALYTICS_SESSION_SECRET='...'` (32 bytes aleatorios en
+  base64url vía `node:crypto`). Imprime además el hash bcrypt de referencia como
+  comentario.
+- **Por qué base64url**: Vite expande los signos `$` de los ficheros de entorno, así
+  que un hash `$2b$12$…` pegado tal cual en local llega mutilado y bcrypt responde
+  «Contraseña incorrecta» siempre. El base64url no tiene `$`; en Vercel el bcrypt en
+  claro también vale tal cual.
+- `ANALYTICS_PASSWORD_HASH` acepta: base64url, bcrypt en claro, bcrypt con los `$`
+  escapados (`\$`) o cualquiera de ellos entre comillas. Si el valor resultante no
+  es un hash bcrypt válido, la configuración se considera incompleta (`503 El acceso
+  privado no está configurado.`), nunca «contraseña incorrecta».
 - Copia las líneas al entorno del despliegue (o a `.env` en local). No se versionan.
 
 ## Cambiar la contraseña e invalidar todas las sesiones

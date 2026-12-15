@@ -46,7 +46,7 @@
 
 | Variable | Contenido | Obligatoria |
 |---|---|---|
-| `ANALYTICS_PASSWORD_HASH` | Hash bcrypt (coste 12) de la contraseña única compartida con la agencia | Sí |
+| `ANALYTICS_PASSWORD_HASH` | Hash bcrypt (coste 12) de la contraseña única compartida con la agencia. El script lo imprime en base64url (sin `$`) porque Vite expande los `$` de los ficheros de entorno; también se acepta el bcrypt en claro o con los `$` escapados | Sí |
 | `ANALYTICS_SESSION_SECRET` | Secreto aleatorio de 32 caracteres o más (base64url) para firmar la sesión | Sí |
 | `ANALYTICS_DEMO_MODE` | `true` fuerza el conjunto de datos de ejemplo. **Solo válido fuera de producción** (ver §6) | No |
 
@@ -71,7 +71,11 @@ bun run dev
 1. Copia las dos líneas que imprime el script
    (`ANALYTICS_PASSWORD_HASH='...'`, `ANALYTICS_SESSION_SECRET='...'`) en `.env`
    (no versionado). Si `ANALYTICS_SESSION_SECRET` ya existe en el entorno, el script
-   lo reutiliza sin cambiarlo.
+   lo reutiliza sin cambiarlo. La línea del hash va **tal cual la imprime** (base64url,
+   sin `$`): si pegas el hash bcrypt en claro en un fichero de entorno, Vite expande
+   los `$` y la contraseña deja de coincidir (síntoma: «Contraseña incorrecta»
+   siempre). En Vercel el bcrypt en claro también funciona; si el hash llega mal
+   formado, el login responde `503` (no configurado) en lugar de `401`.
 2. Abre `http://localhost:4321/analytics`.
 3. En desarrollo se muestra el conjunto de datos de ejemplo; el modo demo nunca se
    renderiza en producción (§6).

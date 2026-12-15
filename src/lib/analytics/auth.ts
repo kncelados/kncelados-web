@@ -87,8 +87,57 @@ const DEFAULT_RATE_LIMIT = 5;
 const DEFAULT_RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_TRACKED_RATE_KEYS = 10_000;
 
+const BCRYPT_HASH_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
+
+/** Quita espacios y comillas envolventes (al pegar una línea de `.env` en un panel web). */
+function stripWrappingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length < 2) return trimmed;
+  const first = trimmed[0];
+  const last = trimmed[trimmed.length - 1];
+  if ((first === "'" || first === '"') && first === last) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+/**
+ * Normaliza `ANALYTICS_PASSWORD_HASH` al hash bcrypt en claro.
+ *
+ * Acepta:
+ * - el hash bcrypt tal cual (`$2b$12$...`);
+ * - el mismo hash con los `$` escapados (`\$2b\$12\$...`), que es lo que sobrevive
+ *   a la expansión de variables que Vite aplica a los ficheros de entorno;
+ * - el hash en base64url (sin `$`, inmune a esa expansión);
+ * - cualquiera de los anteriores entre comillas.
+ *
+ * Devuelve `null` si el valor no contiene un hash bcrypt válido: así un hash
+ * corrupto se trata como «acceso no configurado» (503) y no como contraseña
+ * incorrecta (401).
+ */
+export function normalizePasswordHash(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  let value = stripWrappingQuotes(raw);
+  if (value.length === 0) return null;
+  value = value.replace(/\\\$/g, "$");
+  if (BCRYPT_HASH_RE.test(value)) return value;
+
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
+    const decoded = Buffer.from(base64, "base64").toString("utf8");
+    if (BCRYPT_HASH_RE.test(decoded)) return decoded;
+  }
+  return null;
+}
+
+function normalizeSecret(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const value = stripWrappingQuotes(raw);
+  return value.length > 0 ? value : null;
+}
 
 /**
  * Lee y normaliza la configuración de autenticación.
@@ -98,10 +147,10 @@ export function readAuthConfig(
   env: AnalyticsAuthEnv | null | undefined,
 ): AnalyticsAuthConfig | null {
   if (!env) return null;
-  const passwordHash = env.ANALYTICS_PASSWORD_HASH;
-  const secret = env.ANALYTICS_SESSION_SECRET;
-  if (!isNonEmptyString(passwordHash) || !isNonEmptyString(secret)) return null;
-  return { passwordHash: passwordHash.trim(), secret };
+  const passwordHash = normalizePasswordHash(env.ANALYTICS_PASSWORD_HASH);
+  const secret = normalizeSecret(env.ANALYTICS_SESSION_SECRET);
+  if (!passwordHash || !secret) return null;
+  return { passwordHash, secret };
 }
 
 /** `true` si están definidas `ANALYTICS_PASSWORD_HASH` y `ANALYTICS_SESSION_SECRET`. */

@@ -110,8 +110,11 @@ const main = async () => {
   }
 
   const hash = await bcrypt.hash(password, COST);
+  // base64url: sin signos `$`, inmune a la expansión de variables que Vite
+  // aplica a los ficheros de entorno. La app acepta este formato y el bcrypt tal cual.
+  const hashBase64Url = Buffer.from(hash, "utf8").toString("base64url");
 
-  stdout.write(`ANALYTICS_PASSWORD_HASH='${hash}'\n`);
+  stdout.write(`ANALYTICS_PASSWORD_HASH='${hashBase64Url}'\n`);
   if (providedSecret.length === 0) {
     stdout.write(`ANALYTICS_SESSION_SECRET='${secret}'\n`);
   } else {
@@ -119,6 +122,17 @@ const main = async () => {
       "ANALYTICS_SESSION_SECRET ya estaba definido: se reutiliza sin cambios.\n",
     );
   }
+  stdout.write("\n");
+  stdout.write(`# hash bcrypt de referencia: ${hash}\n`);
+  stdout.write(
+    "# ANALYTICS_PASSWORD_HASH admite el hash bcrypt o su forma base64url (la de arriba).\n",
+  );
+  stdout.write(
+    "# Usa la línea base64url tal cual en .env y en Vercel: si pegas el hash bcrypt directo\n",
+  );
+  stdout.write(
+    "# en un fichero .env, Vite expande los signos $ y la contraseña deja de coincidir.\n",
+  );
   stdout.write("\n");
   stdout.write(
     "Nota: cambiar ANALYTICS_PASSWORD_HASH invalida todas las sesiones existentes al instante.\n",

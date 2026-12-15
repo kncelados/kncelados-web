@@ -18,6 +18,8 @@ import {
 const BCRYPT_COST = 4;
 const SECRET = "s".repeat(40);
 const NOW = 1_700_000_000;
+/** Hash con forma bcrypt válida (60 caracteres) para las pruebas de configuración. */
+const HASH_FIXTURE = `$2b$04$${"a".repeat(53)}`;
 
 const hashPassword = (password: string) => hash(password, BCRYPT_COST);
 
@@ -30,24 +32,24 @@ describe("configuración", () => {
   test("isAuthConfigured exige hash y secreto no vacíos", () => {
     expect(isAuthConfigured({})).toBe(false);
     expect(isAuthConfigured(undefined)).toBe(false);
-    expect(isAuthConfigured({ ANALYTICS_PASSWORD_HASH: "$2b$04$abc" })).toBe(false);
+    expect(isAuthConfigured({ ANALYTICS_PASSWORD_HASH: HASH_FIXTURE })).toBe(false);
     expect(
       isAuthConfigured({ ANALYTICS_PASSWORD_HASH: "   ", ANALYTICS_SESSION_SECRET: SECRET }),
     ).toBe(false);
-    expect(isAuthConfigured({ ANALYTICS_PASSWORD_HASH: "$2b$04$abc", ANALYTICS_SESSION_SECRET: "" })).toBe(
+    expect(isAuthConfigured({ ANALYTICS_PASSWORD_HASH: HASH_FIXTURE, ANALYTICS_SESSION_SECRET: "" })).toBe(
       false,
     );
     expect(
-      isAuthConfigured({ ANALYTICS_PASSWORD_HASH: "$2b$04$abc", ANALYTICS_SESSION_SECRET: SECRET }),
+      isAuthConfigured({ ANALYTICS_PASSWORD_HASH: HASH_FIXTURE, ANALYTICS_SESSION_SECRET: SECRET }),
     ).toBe(true);
   });
 
   test("readAuthConfig devuelve null si falta configuración", () => {
     expect(readAuthConfig(null)).toBeNull();
-    expect(readAuthConfig({ ANALYTICS_PASSWORD_HASH: "$2b$04$abc" })).toBeNull();
+    expect(readAuthConfig({ ANALYTICS_PASSWORD_HASH: HASH_FIXTURE })).toBeNull();
     expect(
-      readAuthConfig({ ANALYTICS_PASSWORD_HASH: "$2b$04$abc", ANALYTICS_SESSION_SECRET: SECRET }),
-    ).toEqual({ passwordHash: "$2b$04$abc", secret: SECRET });
+      readAuthConfig({ ANALYTICS_PASSWORD_HASH: HASH_FIXTURE, ANALYTICS_SESSION_SECRET: SECRET }),
+    ).toEqual({ passwordHash: HASH_FIXTURE, secret: SECRET });
   });
 });
 
@@ -192,7 +194,7 @@ describe("cookies de sesión", () => {
 });
 
 describe("getSessionFromCookieHeader", () => {
-  const passwordHash = "$2b$04$abcdefghijklmnopqrstuv";
+  const passwordHash = HASH_FIXTURE;
   const env = { ANALYTICS_PASSWORD_HASH: passwordHash, ANALYTICS_SESSION_SECRET: SECRET };
 
   test("lee la cookie de sesión entre otras cookies", () => {
