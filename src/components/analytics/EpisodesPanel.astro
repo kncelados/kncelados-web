@@ -1,0 +1,232 @@
+---
+import EpisodeItem from "./EpisodeItem.astro";
+import PlatformLogo from "./PlatformLogo.astro";
+import { formatInteger } from "@/lib/analytics/format";
+import type { EpisodeItemView, EpisodesView } from "@/lib/analytics/content";
+
+interface Props {
+  episodes: EpisodesView;
+}
+
+const { episodes } = Astro.props;
+
+const sumViews = (items: readonly EpisodeItemView[]): number | null => {
+  const known = items
+    .map((item) => item.views)
+    .filter((value): value is number => value !== null && Number.isFinite(value));
+  if (known.length === 0) return null;
+  return known.reduce((sum, value) => sum + value, 0);
+};
+
+const youtubeTotal = sumViews(episodes.youtube);
+const spotifyTotal = sumViews(episodes.spotify);
+const totalEpisodes = episodes.youtube.length + episodes.spotify.length;
+const hasUnpaired =
+  episodes.unpairedYoutube.length > 0 || episodes.unpairedSpotify.length > 0;
+---
+
+{
+  totalEpisodes === 0 ? (
+    <section class="an-empty-panel" aria-label="Sin episodios">
+      <p>Sin episodios para este filtro y periodo.</p>
+    </section>
+  ) : (
+    <>
+      <section
+        class="an-card an-content-summary"
+        aria-labelledby="episodes-summary-heading"
+      >
+        <div class="an-section-head">
+          <h2 class="an-section-title" id="episodes-summary-heading">
+            Episodios por plataforma
+          </h2>
+        </div>
+        <p class="an-content-note">
+          Las vistas de YouTube y las escuchas de Spotify se muestran por
+          separado; nunca se suman entre sí.
+        </p>
+        <div class="an-episode-totals">
+          <article class="an-episode-total">
+            <span class="an-episode-total-platform">
+              <PlatformLogo platform="youtube" />
+              YouTube
+            </span>
+            <p class="an-episode-total-value">
+              {youtubeTotal === null ? "—" : formatInteger(youtubeTotal)}
+            </p>
+            <p class="an-episode-total-label">Vistas de YouTube</p>
+            <p class="an-episode-total-sample">
+              {formatInteger(episodes.youtube.length)} episodios
+            </p>
+          </article>
+          <article class="an-episode-total">
+            <span class="an-episode-total-platform">
+              <PlatformLogo platform="spotify" />
+              Spotify
+            </span>
+            <p class="an-episode-total-value">
+              {spotifyTotal === null ? "—" : formatInteger(spotifyTotal)}
+            </p>
+            <p class="an-episode-total-label">Escuchas de Spotify</p>
+            <p class="an-episode-total-sample">
+              {formatInteger(episodes.spotify.length)} episodios
+            </p>
+          </article>
+        </div>
+      </section>
+
+      {episodes.pairingPossible ? (
+        <>
+          <section
+            class="an-card an-content-section"
+            aria-labelledby="episodes-pairs-heading"
+          >
+            <div class="an-section-head">
+              <h2 class="an-section-title" id="episodes-pairs-heading">
+                Episodios emparejados por capítulo
+              </h2>
+              <span class="an-section-note">
+                {formatInteger(episodes.pairing.pairedCount)} parejas fiables
+              </span>
+            </div>
+            <div class="an-pair-list">
+              <div class="an-pair-head" aria-hidden="true">
+                <span>
+                  <PlatformLogo platform="youtube" />
+                  YouTube · Vistas
+                </span>
+                <span>
+                  <PlatformLogo platform="spotify" />
+                  Spotify · Escuchas
+                </span>
+              </div>
+              {episodes.pairs.map((pair) => (
+                <div class="an-pair-row" data-pair-chapter={pair.chapterKey}>
+                  <div class="an-pair-side">
+                    <EpisodeItem
+                      episode={pair.youtube}
+                      metricLabel="Vistas de YouTube"
+                    />
+                  </div>
+                  <div class="an-pair-side">
+                    <EpisodeItem
+                      episode={pair.spotify}
+                      metricLabel="Escuchas de Spotify"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {hasUnpaired && (
+            <section
+              class="an-content-section an-episode-columns"
+              aria-labelledby="episodes-unpaired-heading"
+            >
+              <h2 class="an-section-title" id="episodes-unpaired-heading">
+                Episodios sin pareja fiable
+              </h2>
+              <p class="an-content-note">
+                Se muestran en su plataforma original; no se fuerza ningún
+                cruce entre YouTube y Spotify.
+              </p>
+              <div class="an-episode-split">
+                <div class="an-card an-episode-list">
+                  <h3 class="an-episode-list-title">
+                    <PlatformLogo platform="youtube" />
+                    YouTube · Vistas
+                  </h3>
+                  {episodes.unpairedYoutube.length === 0 ? (
+                    <p class="an-empty-inline">
+                      Sin episodios de YouTube sin pareja.
+                    </p>
+                  ) : (
+                    episodes.unpairedYoutube.map((episode) => (
+                      <EpisodeItem
+                        episode={episode}
+                        metricLabel="Vistas de YouTube"
+                      />
+                    ))
+                  )}
+                </div>
+                <div class="an-card an-episode-list">
+                  <h3 class="an-episode-list-title">
+                    <PlatformLogo platform="spotify" />
+                    Spotify · Escuchas
+                  </h3>
+                  {episodes.unpairedSpotify.length === 0 ? (
+                    <p class="an-empty-inline">
+                      Sin episodios de Spotify sin pareja.
+                    </p>
+                  ) : (
+                    episodes.unpairedSpotify.map((episode) => (
+                      <EpisodeItem
+                        episode={episode}
+                        metricLabel="Escuchas de Spotify"
+                      />
+                    ))
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+        </>
+      ) : (
+        <section
+          class="an-content-section an-episode-columns"
+          aria-labelledby="episodes-separate-heading"
+        >
+          <div class="an-section-head">
+            <h2 class="an-section-title" id="episodes-separate-heading">
+              Vistas de YouTube y escuchas de Spotify por separado
+            </h2>
+          </div>
+          <p class="an-content-note an-pairing-note">
+            No se emparejan las listas:{" "}
+            {episodes.pairing.reason ??
+              "no hay capítulos coincidentes de forma fiable."}
+          </p>
+          <div class="an-episode-split">
+            <div class="an-card an-episode-list">
+              <h3 class="an-episode-list-title">
+                <PlatformLogo platform="youtube" />
+                YouTube · Vistas
+              </h3>
+              {episodes.youtube.length === 0 ? (
+                <p class="an-empty-inline">
+                  Sin episodios de YouTube para este filtro y periodo.
+                </p>
+              ) : (
+                episodes.youtube.map((episode) => (
+                  <EpisodeItem
+                    episode={episode}
+                    metricLabel="Vistas de YouTube"
+                  />
+                ))
+              )}
+            </div>
+            <div class="an-card an-episode-list">
+              <h3 class="an-episode-list-title">
+                <PlatformLogo platform="spotify" />
+                Spotify · Escuchas
+              </h3>
+              {episodes.spotify.length === 0 ? (
+                <p class="an-empty-inline">
+                  Sin episodios de Spotify para este filtro y periodo.
+                </p>
+              ) : (
+                episodes.spotify.map((episode) => (
+                  <EpisodeItem
+                    episode={episode}
+                    metricLabel="Escuchas de Spotify"
+                  />
+                ))
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+    </>
+  )
+}

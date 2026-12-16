@@ -1,19 +1,51 @@
 ---
 import Icon from "./Icon.astro";
 import PlatformLogo from "./PlatformLogo.astro";
+import Sparkline from "./Sparkline.astro";
 import { formatInteger, formatVariation } from "@/lib/analytics/format";
-import { statusTooltip, viewPeriodQuery } from "@/lib/analytics/ui";
-import type { DashboardView, MetricValue } from "@/lib/analytics/types";
+import {
+  bestPostFormat,
+  statusTooltip,
+} from "@/lib/analytics/ui";
+import { filtersQuery } from "./nav";
+import type { DashboardView, MetricValue, PlatformId } from "@/lib/analytics/types";
 
 interface Props {
   view: DashboardView;
 }
 
 const { view } = Astro.props;
-const query = viewPeriodQuery(view.period);
+const query = filtersQuery(view);
 
 const dashTip = (metric: MetricValue): string =>
   metric.unavailableReason ?? metric.note;
+
+/** Relative share of a metric against the largest platform (visual meter). */
+const meterWidth = (value: number | null, max: number): string =>
+  value === null || max <= 0
+    ? "0%"
+    : `${Math.min(100, Math.max(2, (value / max) * 100)).toFixed(1)}%`;
+
+const maxViews = Math.max(
+  0,
+  ...view.platforms.map((row) => row.views.value ?? 0),
+);
+const maxReach = Math.max(
+  0,
+  ...view.platforms.map((row) => row.reach.value ?? 0),
+);
+
+/** Daily follower series of a platform (for the row sparkline). */
+const trendValues = (platform: PlatformId): number[] => {
+  const dataset = view.charts.followers.datasets.find(
+    (item) => item.id === platform,
+  );
+  return (dataset?.data ?? []).filter(
+    (value): value is number => value !== null && Number.isFinite(value),
+  );
+};
+
+const TREND_COLOR = "#8985FF";
 ---
 
 <section class="an-card an-table-card" aria-labelledby="platforms-heading">
@@ -63,6 +95,12 @@ const dashTip = (metric: MetricValue): string =>
             </button>
           </th>
           <th scope="col">
+            <span class="an-th-label">Tendencia</span>
+          </th>
+          <th scope="col">
+            <span class="an-th-label">Mejor formato</span>
+          </th>
+          <th scope="col">
             <span class="an-sr-only">Ver detalle</span>
           </th>
         </tr>
@@ -81,6 +119,8 @@ const dashTip = (metric: MetricValue): string =>
                   : row.growthPct < 0
                     ? "an-neg"
                     : "an-muted";
+            const trend = trendValues(row.platform);
+            const bestFormat = bestPostFormat(view.posts, row.platform);
             return (
               <tr
                 class="an-row"
@@ -156,15 +196,23 @@ const dashTip = (metric: MetricValue): string =>
                       —
                     </span>
                   ) : (
-                    <span
-                      class="an-has-tip an-tip--end"
-                      tabindex="0"
-                      role="note"
-                      data-tip={row.views.note}
-                      aria-label={row.views.note}
-                    >
-                      {formatInteger(row.views.value)}
-                    </span>
+                    <div class="an-metric-cell">
+                      <span
+                        class="an-has-tip an-tip--end"
+                        tabindex="0"
+                        role="note"
+                        data-tip={row.views.note}
+                        aria-label={row.views.note}
+                      >
+                        {formatInteger(row.views.value)}
+                      </span>
+                      <span class="an-meter" aria-hidden="true">
+                        <span
+                          class="an-meter-fill"
+                          style={`--w:${meterWidth(row.views.value, maxViews)}`}
+                        />
+                      </span>
+                    </div>
                   )}
                 </td>
                 <td>
@@ -179,7 +227,23 @@ const dashTip = (metric: MetricValue): string =>
                       —
                     </span>
                   ) : (
-                    <span>{formatInteger(row.reach.value)}</span>
+                    <div class="an-metric-cell">
+                      <span
+                        class="an-has-tip an-tip--end"
+                        tabindex="0"
+                        role="note"
+                        data-tip={row.reach.note}
+                        aria-label={row.reach.note}
+                      >
+                        {formatInteger(row.reach.value)}
+                      </span>
+                      <span class="an-meter an-meter--reach" aria-hidden="true">
+                        <span
+                          class="an-meter-fill"
+                          style={`--w:${meterWidth(row.reach.value, maxReach)}`}
+                        />
+                      </span>
+                    </div>
                   )}
                 </td>
                 <td>
@@ -196,6 +260,34 @@ const dashTip = (metric: MetricValue): string =>
                   ) : (
                     <span>{formatInteger(row.posts.value)}</span>
                   )}
+                </td>
+                <td>
+                  <div class="an-trend-cell">
+                    {trend.length >= 2 ? (
+                      <Sparkline
+                        values={trend}
+                        color={TREND_COLOR}
+                        id={`an-spark-row-${row.platform}`}
+                        class="an-spark--row"
+                        width={110}
+                        height={28}
+                      />
+                    ) : (
+                      <span class="an-dash">—</span>
+                    )}
+                  </div>
+                </td>
+                <td>
+                  <span
+                    class="an-best-format"
+                    title={
+                      bestFormat
+                        ? `Tipo de publicación con más visualizaciones en ${row.name}`
+                        : `Sin publicaciones con datos en ${row.name}`
+                    }
+                  >
+                    Mejor formato: <span class="an-best-format-value">{bestFormat ?? "—"}</span>
+                  </span>
                 </td>
                 <td>
                   <a

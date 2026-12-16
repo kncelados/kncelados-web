@@ -3,6 +3,7 @@ export const prerender = false;
 
 import AnalyticsLayout from "@/layouts/AnalyticsLayout.astro";
 import PeriodSelector from "@/components/analytics/PeriodSelector.astro";
+import PlatformFilter from "@/components/analytics/PlatformFilter.astro";
 import MetricCard from "@/components/analytics/MetricCard.astro";
 import PostRow from "@/components/analytics/PostRow.astro";
 import DetailChart from "@/components/analytics/DetailChart.astro";
@@ -20,8 +21,8 @@ import {
   safeJsonForScript,
   statusLabel,
   statusTooltip,
-  viewPeriodQuery,
 } from "@/lib/analytics/ui";
+import { filtersQuery } from "@/components/analytics/nav";
 
 const platformParam = Astro.params.platform ?? "";
 if (!isPlatformId(platformParam)) {
@@ -36,7 +37,7 @@ const status = detail.status;
 const empty = isPlatformEmpty(detail);
 
 const basePath = `/analytics/${platform}`;
-const backHref = `/analytics?${viewPeriodQuery(view.period)}`;
+const backHref = `/analytics?${filtersQuery(view)}`;
 const subtitle = `${detail.followerNoun} · ${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
 
 const posts = view.posts
@@ -71,11 +72,28 @@ const chartData = safeJsonForScript({
 });
 ---
 
-<AnalyticsLayout title={`${detail.name} · Analítica · KNCELADOS`} view={view}>
-  <a class="an-back" href={backHref}>← Volver al resumen</a>
+<AnalyticsLayout
+  title={`${detail.name} · Analítica · KNCELADOS`}
+  view={view}
+  active="resumen"
+>
+  <Fragment slot="toolbar">
+    <PeriodSelector
+      period={view.period}
+      basePath={basePath}
+      today={view.today}
+      platformFilter={view.platformFilter}
+    />
+    <PlatformFilter
+      basePath={basePath}
+      view={view}
+      detailPlatform={platform}
+    />
+  </Fragment>
 
-  <div class="an-page-head">
+  <Fragment slot="head">
     <div class="an-page-head-left">
+      <a class="an-back" href={backHref}>← Volver al resumen</a>
       <h1 class="an-title">
         <PlatformLogo platform={platform} />
         {detail.name}
@@ -91,12 +109,7 @@ const chartData = safeJsonForScript({
         </span>
       </div>
     </div>
-    <PeriodSelector
-      period={view.period}
-      basePath={basePath}
-      today={view.today}
-    />
-  </div>
+  </Fragment>
 
   {
     empty ? (

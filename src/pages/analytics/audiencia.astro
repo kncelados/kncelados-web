@@ -1,0 +1,171 @@
+---
+export const prerender = false;
+
+import AnalyticsLayout from "@/layouts/AnalyticsLayout.astro";
+import PeriodSelector from "@/components/analytics/PeriodSelector.astro";
+import PlatformFilter from "@/components/analytics/PlatformFilter.astro";
+import Demographics from "@/components/analytics/Demographics.astro";
+import FooterNotes from "@/components/analytics/FooterNotes.astro";
+import PlatformLogo from "@/components/analytics/PlatformLogo.astro";
+import { formatShare } from "@/lib/analytics/format";
+import { getDashboardView } from "@/lib/analytics/index";
+import {
+  AUDIENCE_STATE_LABELS,
+  classifyAudienceState,
+} from "@/lib/analytics/ui";
+import { visiblePlatforms } from "@/components/analytics/nav";
+import type { DemographicShare } from "@/lib/analytics/types";
+
+const view = await getDashboardView(Astro.url.searchParams);
+const subtitle = `${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
+
+const platforms = visiblePlatforms(view.platformFilter);
+const withData = platforms
+  .map((platform) => {
+    const entry = view.demographics[platform.id];
+    const state = classifyAudienceState(
+      view.status[platform.id],
+      entry,
+      view.isDemo,
+    );
+    let mainAge: DemographicShare | null = null;
+    for (const item of entry.age) {
+      if (!mainAge || item.share > mainAge.share) mainAge = item;
+    }
+    return {
+      platform,
+      entry,
+      stateLabel: AUDIENCE_STATE_LABELS[state],
+      state,
+      mainAge,
+    };
+  })
+  .filter((item) => item.entry.available);
+
+const platformNames = withData.map((item) => item.platform.name);
+---
+
+<AnalyticsLayout
+  title="Audiencia · Analítica · KNCELADOS"
+  view={view}
+  active="audiencia"
+>
+  <Fragment slot="toolbar">
+    <PeriodSelector
+      period={view.period}
+      basePath="/analytics/audiencia"
+      today={view.today}
+      platformFilter={view.platformFilter}
+    />
+    <PlatformFilter
+      basePath="/analytics/audiencia"
+      view={view}
+    />
+  </Fragment>
+
+  <Fragment slot="head">
+    <div class="an-page-head-left">
+      <h1 class="an-title">Audiencia</h1>
+      <p class="an-subtitle">{subtitle}</p>
+    </div>
+  </Fragment>
+
+  <section class="an-audience-summary" aria-labelledby="audience-summary-heading">
+    <div class="an-section-head">
+      <h2 class="an-section-title" id="audience-summary-heading">
+        Quién nos escucha y nos ve
+      </h2>
+      <span class="an-section-note">
+        Cada porcentaje es de su propia plataforma; no se mezclan.
+      </span>
+    </div>
+
+    {withData.length === 0 ? (
+      <section class="an-empty-panel" aria-label="Sin datos demográficos">
+        <div>
+          <p>Sin datos demográficos para este filtro.</p>
+          <p class="an-empty-inline">
+            La fuente no facilita audiencia desglosada para las plataformas
+            seleccionadas.
+          </p>
+        </div>
+      </section>
+    ) : (
+      <>
+        <p class="an-audience-platforms">
+          Plataformas con datos: {platformNames.join(", ")}.
+        </p>
+        <div class="an-audience-grid">
+          {withData.map((item) => (
+            <article class="an-card an-audience-card">
+              <div class="an-demo-panel-head">
+                <span class="an-demo-platform">
+                  <PlatformLogo platform={item.platform.id} />
+                  {item.platform.name}
+                </span>
+                <span
+                  class:list={[
+                    "an-audience-state",
+                    `an-audience-state--${item.state}`,
+                  ]}
+                >
+                  {item.stateLabel}
+                </span>
+              </div>
+              <div class="an-audience-metrics">
+                <div class="an-tile">
+                  <span class="an-tile-label">Audiencia en España</span>
+                  {item.entry.spainShare !== null ? (
+                    <span class="an-tile-value">
+                      {formatShare(item.entry.spainShare)}
+                    </span>
+                  ) : (
+                    <>
+                      <span class="an-tile-value an-tile-value--empty">
+                        Sin datos
+                      </span>
+                      <span class="an-tile-sub">
+                        La fuente no indica el porcentaje en España.
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div class="an-tile">
+                  <span class="an-tile-label">Franja de edad principal</span>
+                  {item.mainAge ? (
+                    <>
+                      <span class="an-tile-value">{item.mainAge.label}</span>
+                      <span class="an-tile-sub">
+                        {formatShare(item.mainAge.share)} de la audiencia medida
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span class="an-tile-value an-tile-value--empty">
+                        Sin datos
+                      </span>
+                      <span class="an-tile-sub">
+                        La fuente no desglosa edades para esta plataforma.
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </>
+    )}
+  </section>
+
+  <Demographics
+    demographics={view.demographics}
+    platformFilter={view.platformFilter}
+    status={view.status}
+    isDemo={view.isDemo}
+    open={true}
+    heading="Demografía por plataforma"
+  />
+
+  <FooterNotes notes={view.notes} isDemo={view.isDemo} />
+</AnalyticsLayout>

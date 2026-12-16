@@ -1,8 +1,13 @@
 ---
 import Icon from "./Icon.astro";
 import PlatformLogo from "./PlatformLogo.astro";
+import { formatDateLong } from "@/lib/analytics/format";
+import {
+  postMetricParts,
+  postTypeIcon,
+  postTypeLabel,
+} from "@/lib/analytics/ui";
 import { getPlatform, type PostRecord } from "@/lib/analytics/types";
-import { postMetaParts, postTypeInitial } from "@/lib/analytics/ui";
 
 interface Props {
   post: PostRecord;
@@ -11,7 +16,8 @@ interface Props {
 
 const { post, hidden = false } = Astro.props;
 const platform = getPlatform(post.platform);
-const meta = postMetaParts(post).join(" · ");
+const metrics = postMetricParts(post);
+const unavailableTip = "Enlace no disponible en el modo demostración";
 ---
 
 <article
@@ -21,49 +27,99 @@ const meta = postMetaParts(post).join(" · ");
   data-date={post.date}
   hidden={hidden}
 >
-  <div class="an-post-thumb" data-initial={post.thumbnail ? undefined : postTypeInitial(post.type)}>
+  <div
+    class:list={[
+      "an-post-thumb",
+      { "an-post-thumb--placeholder": !post.thumbnail },
+    ]}
+  >
     {
       post.thumbnail ? (
         <img
           src={post.thumbnail}
           alt=""
-          width="72"
-          height="72"
+          width="96"
+          height="96"
           loading="lazy"
           decoding="async"
         />
       ) : (
-        <PlatformLogo platform={post.platform} />
+        <span class="an-post-preview" aria-hidden="true">
+          <Icon name={postTypeIcon(post.type)} size={26} />
+          <span class="an-post-preview-type">{postTypeLabel(post.type)}</span>
+        </span>
       )
     }
   </div>
+
   <div class="an-post-body">
     <span class="an-post-platform">
       <PlatformLogo platform={post.platform} />
       {platform.name}
     </span>
-    <h3 class="an-post-title">{post.title}</h3>
-    <p class="an-post-meta">{meta}</p>
+    <h3 class="an-post-title" title={post.title}>{post.title}</h3>
+    <p class="an-post-meta">
+      {formatDateLong(post.date)} · {postTypeLabel(post.type)}
+    </p>
+    {
+      metrics.length > 0 && (
+        <ul class="an-post-metrics">
+          {metrics.map((metric) => (
+            <li class="an-post-metric" data-metric={metric.id}>
+              <span class="an-post-metric-value">{metric.value}</span>
+              <span class="an-post-metric-label">{metric.label}</span>
+            </li>
+          ))}
+        </ul>
+      )
+    }
   </div>
-  {
-    post.url ? (
-      <a
-        class="an-post-link"
-        href={post.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`Abrir publicación en ${platform.name}`}
-      >
-        <Icon name="external" size={16} />
-      </a>
-    ) : (
-      <span
-        class="an-post-link is-disabled"
-        tabindex="0"
-        role="img"
-        data-tip="Enlace no disponible en el modo demostración"
-        aria-label="Enlace no disponible"
-      ></span>
-    )
-  }
-</article>{"\n"}
+
+  <div class="an-post-actions">
+    {
+      post.url ? (
+        <>
+          <a
+            class="an-post-link"
+            href={post.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Abrir publicación en ${platform.name}`}
+          >
+            <Icon name="external" size={16} />
+          </a>
+          <button
+            type="button"
+            class="an-post-link an-post-copy an-has-tip an-tip--end"
+            data-copy-url={post.url}
+            data-tip="Copiar enlace"
+            aria-label="Copiar enlace"
+          >
+            <Icon name="copy" size={16} />
+          </button>
+        </>
+      ) : (
+        <>
+          <span
+            class="an-post-link is-disabled an-has-tip an-tip--end"
+            tabindex="0"
+            role="img"
+            data-tip={unavailableTip}
+            aria-label="Enlace no disponible"
+          >
+            <Icon name="link-off" size={16} />
+          </span>
+          <span
+            class="an-post-link is-disabled an-has-tip an-tip--end"
+            tabindex="0"
+            role="img"
+            data-tip={unavailableTip}
+            aria-label="Copiar enlace no disponible"
+          >
+            <Icon name="copy" size={16} />
+          </span>
+        </>
+      )
+    }
+  </div>
+</article>

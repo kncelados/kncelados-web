@@ -1,62 +1,38 @@
 ---
 import KncFull from "@/lib/assets/KncFull.astro";
 import Icon from "./Icon.astro";
-import { formatDateTime, formatUpdatedLabel } from "@/lib/analytics/format";
-import type { DashboardView } from "@/lib/analytics/types";
 
 interface Props {
-  view: DashboardView;
-  logoutRedirect?: string;
+  sectionLabel: string;
 }
 
-const { view, logoutRedirect = "/analytics/login" } = Astro.props;
-const updatedLabel = formatUpdatedLabel(view.updatedAt, view.today);
-const updatedTitle = view.updatedAt ? formatDateTime(view.updatedAt) : undefined;
+const { sectionLabel } = Astro.props;
 ---
 
-<header class="an-header">
-  <div class="an-header-inner">
-    <div class="an-header-left">
-      <span class="an-brand" role="img" aria-label="KNCELADOS">
-        <span class="an-brand-bracket" aria-hidden="true">[</span>
-        <KncFull class="an-brand-logo" />
-        <span class="an-brand-bracket" aria-hidden="true">]</span>
-      </span>
-      <span class="an-header-divider" aria-hidden="true"></span>
-      <span class="an-header-title">Analítica</span>
-      {view.isDemo && <span class="an-pill-demo">Datos de ejemplo</span>}
-    </div>
-    <div class="an-header-right">
-      <span class="an-updated" title={updatedTitle}>
-        {view.updatedAt ? `Actualizado ${updatedLabel}` : updatedLabel}
-      </span>
-      <span class="an-header-divider" aria-hidden="true"></span>
-      <span
-        class="an-readonly"
-        role="img"
-        aria-label="Solo lectura"
-        title="Solo lectura"
-      >
-        <Icon name="lock" size={14} />
-        <span class="an-readonly-text" aria-hidden="true">Solo lectura</span>
-      </span>
-      <form
-        class="an-logout-form"
-        method="post"
-        action="/api/analytics/logout"
-        data-logout-form
-        data-logout-redirect={logoutRedirect}
-      >
-        <button
-          type="submit"
-          class="an-btn-ghost an-logout-btn"
-          aria-label="Cerrar sesión"
-          title="Cerrar sesión"
-        >
-          <Icon name="logout" size={15} />
-          <span class="an-logout-text">Salir</span>
-        </button>
-      </form>
-    </div>
+<header class="an-topbar">
+  <div class="an-topbar-left">
+    <button
+      type="button"
+      class="an-icon-btn an-nav-toggle"
+      aria-controls="an-sidebar"
+      aria-expanded="false"
+      aria-label="Abrir navegación"
+      data-sidebar-toggle
+    >
+      <Icon name="menu" size={18} />
+    </button>
+    <a class="an-brand an-topbar-brand" href="/analytics" aria-label="KNCELADOS">
+      <span class="an-brand-bracket" aria-hidden="true">[</span>
+      <KncFull class="an-brand-logo" />
+      <span class="an-brand-bracket" aria-hidden="true">]</span>
+    </a>
+    <span class="an-topbar-section">{sectionLabel}</span>
   </div>
+  {
+    Astro.slots.has("default") && (
+      <div class="an-topbar-right">
+        <slot />
+      </div>
+    )
+  }
 </header>

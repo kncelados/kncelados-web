@@ -2,16 +2,25 @@
 import "@fontsource-variable/google-sans/wght.css";
 import "@/styles/analytics.css";
 import AnalyticsHeader from "@/components/analytics/Header.astro";
+import Sidebar from "@/components/analytics/Sidebar.astro";
 import PlatformSprite from "@/components/analytics/PlatformSprite.astro";
+import { SECTION_LABELS, type LayoutSection } from "@/components/analytics/nav";
 import type { DashboardView } from "@/lib/analytics/types";
 
 interface Props {
   title: string;
   view: DashboardView;
+  active?: LayoutSection;
   logoutRedirect?: string;
 }
 
-const { title, view, logoutRedirect = "/analytics/login" } = Astro.props;
+const {
+  title,
+  view,
+  active = "resumen",
+  logoutRedirect = "/analytics/login",
+} = Astro.props;
+const sectionLabel = SECTION_LABELS[active] ?? "Resumen";
 ---
 
 <!doctype html>
@@ -28,10 +37,54 @@ const { title, view, logoutRedirect = "/analytics/login" } = Astro.props;
   </head>
   <body class="analytics-body">
     <PlatformSprite />
-    <AnalyticsHeader view={view} logoutRedirect={logoutRedirect} />
-    <main class="an-main">
-      <slot />
-    </main>
+    <div class="an-shell">
+      <Sidebar active={active} view={view} logoutRedirect={logoutRedirect} />
+      <div
+        class="an-sidebar-backdrop"
+        data-sidebar-backdrop
+        aria-hidden="true"
+        hidden
+      >
+      </div>
+      <div class="an-shell-main">
+        <AnalyticsHeader sectionLabel={sectionLabel} />
+        <main class="an-main" id="an-content">
+          <div class="an-view">
+            <div class="an-view-head">
+              <slot name="head" />
+              <div class="an-view-tools">
+                <slot name="toolbar" />
+              </div>
+            </div>
+            <div class="an-view-body">
+              <slot />
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+    <noscript>
+      <style is:inline>
+        @media (max-width: 1023.98px) {
+          .an-shell {
+            display: block;
+          }
+          .an-sidebar {
+            position: static;
+            width: 100%;
+            height: auto;
+            transform: none;
+            visibility: visible;
+            border-right: 0;
+            border-bottom: 1px solid var(--an-border);
+          }
+          .an-nav-toggle,
+          .an-sidebar-close {
+            display: none;
+          }
+        }
+      </style>
+    </noscript>
     <script>
       import "../scripts/analytics-client";
     </script>

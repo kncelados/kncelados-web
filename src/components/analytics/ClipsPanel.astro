@@ -1,0 +1,344 @@
+---
+import Icon from "./Icon.astro";
+import PlatformLogo from "./PlatformLogo.astro";
+import {
+  formatDateLong,
+  formatInteger,
+  formatShare,
+} from "@/lib/analytics/format";
+import { postTypeIcon, postTypeLabel } from "@/lib/analytics/ui";
+import { getPlatform } from "@/lib/analytics/types";
+import type { ClipItemView, ClipsView } from "@/lib/analytics/content";
+
+interface Props {
+  clips: ClipsView;
+}
+
+const { clips } = Astro.props;
+
+const interactionParts = (clip: ClipItemView) => {
+  const parts: { id: string; label: string; value: string }[] = [];
+  if (clip.likes !== null) {
+    parts.push({ id: "likes", label: "me gusta", value: formatInteger(clip.likes) });
+  }
+  if (clip.comments !== null) {
+    parts.push({
+      id: "comments",
+      label: "comentarios",
+      value: formatInteger(clip.comments),
+    });
+  }
+  if (clip.shares !== null) {
+    parts.push({
+      id: "shares",
+      label: "compartidos",
+      value: formatInteger(clip.shares),
+    });
+  }
+  if (clip.engagementRate !== null) {
+    parts.push({
+      id: "engagement",
+      label: "Engagement",
+      value: formatShare(clip.engagementRate / 100),
+    });
+  }
+  return parts;
+};
+---
+
+{
+  clips.total === 0 ? (
+    <section class="an-empty-panel" aria-label="Sin clips">
+      <p>Sin clips (Reels y Shorts) para este filtro y periodo.</p>
+    </section>
+  ) : (
+    <>
+      <section class="an-card an-content-summary" aria-labelledby="clips-summary-heading">
+        <div class="an-section-head">
+          <h2 class="an-section-title" id="clips-summary-heading">
+            Medianas de clips por formato y plataforma
+          </h2>
+          <span class="an-content-metric">{clips.metricLabel}</span>
+        </div>
+        <p class="an-content-note">
+          La mediana se calcula con las piezas publicadas en el periodo
+          seleccionado. La métrica disponible hoy es «{clips.metricLabel}»; no
+          se etiqueta como una ventana de primeros días porque la fuente no la
+          ofrece. Muestra total: {formatInteger(clips.total)} clips.
+        </p>
+        <div class="an-clip-stats">
+          {
+            clips.stats.map((stat) => (
+              <article class="an-clip-stat" data-clip-stat>
+                <span class="an-clip-stat-platform">
+                  <PlatformLogo platform={stat.platform} />
+                  {getPlatform(stat.platform).name}
+                </span>
+                <span class="an-clip-stat-format">
+                  {postTypeLabel(stat.format)}
+                </span>
+                <span class="an-clip-stat-median">
+                  {stat.medianViews === null
+                    ? "—"
+                    : formatInteger(stat.medianViews)}
+                </span>
+                <span class="an-clip-stat-caption">
+                  Mediana · {stat.metricLabel}
+                </span>
+                <span class="an-clip-stat-sample">
+                  Muestra: {formatInteger(stat.n)} piezas (n = {stat.n})
+                </span>
+              </article>
+            ))
+          }
+        </div>
+      </section>
+
+      <section class="an-content-section" aria-labelledby="clips-featured-heading">
+        <div class="an-section-head">
+          <h2 class="an-section-title" id="clips-featured-heading">
+            Clips destacados
+          </h2>
+          <span class="an-section-note">
+            Hasta 3 piezas con más {clips.metricLabel.toLowerCase()}
+          </span>
+        </div>
+        {
+          clips.featured.length > 0 ? (
+            <div class="an-featured-grid">
+              {clips.featured.map((clip) => {
+                const parts = interactionParts(clip);
+                return (
+                  <article class="an-card an-clip-card" data-clip-card={clip.id}>
+                    <div
+                      class:list={[
+                        "an-clip-thumb",
+                        { "an-post-thumb--placeholder": !clip.thumbnail },
+                      ]}
+                    >
+                      {clip.thumbnail ? (
+                        <img
+                          src={clip.thumbnail}
+                          alt=""
+                          width="320"
+                          height="180"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      ) : (
+                        <span class="an-post-preview" aria-hidden="true">
+                          <Icon name={postTypeIcon(clip.type)} size={28} />
+                          <span class="an-post-preview-type">
+                            {postTypeLabel(clip.type)}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                    <div class="an-clip-body">
+                      <span class="an-post-platform">
+                        <PlatformLogo platform={clip.platform} />
+                        {getPlatform(clip.platform).name}
+                      </span>
+                      <h3 class="an-clip-title">{clip.title}</h3>
+                      <p class="an-post-meta">
+                        {formatDateLong(clip.date)} · {postTypeLabel(clip.type)}
+                      </p>
+                      <p class="an-clip-main-metric">
+                        <span class="an-clip-main-value">
+                          {clip.views === null
+                            ? "—"
+                            : formatInteger(clip.views)}
+                        </span>
+                        <span class="an-clip-main-label">{clips.metricLabel}</span>
+                      </p>
+                      {parts.length > 0 && (
+                        <ul class="an-post-metrics">
+                          {parts.map((part) => (
+                            <li class="an-post-metric" data-metric={part.id}>
+                              <span class="an-post-metric-value">
+                                {part.value}
+                              </span>
+                              <span class="an-post-metric-label">
+                                {part.label}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <div class="an-clip-actions">
+                        {clip.url ? (
+                          <a
+                            class="an-clip-link"
+                            href={clip.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <Icon name="external" size={15} />
+                            Ver pieza
+                          </a>
+                        ) : (
+                          <span
+                            class="an-clip-link is-disabled"
+                            aria-disabled="true"
+                            title="Enlace no disponible"
+                          >
+                            <Icon name="link-off" size={15} />
+                            Enlace no disponible
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <p class="an-empty-inline">
+              Sin clips con vistas para destacar en este filtro.
+            </p>
+          )
+        }
+      </section>
+
+      <section class="an-card an-content-section" aria-labelledby="clips-rest-heading">
+        <div class="an-section-head">
+          <h2 class="an-section-title" id="clips-rest-heading">
+            Resto de clips
+          </h2>
+          {clips.rest.length > 0 && (
+            <div class="an-clip-sort" role="group" aria-label="Ordenar clips">
+              <span class="an-clip-sort-label">Ordenar por</span>
+              <button
+                type="button"
+                class="an-sort-btn"
+                data-clip-sort="views"
+                data-dir="desc"
+                aria-pressed="true"
+              >
+                Vistas
+                <Icon name="sort" class="an-sort-glyph" size={12} />
+              </button>
+              <button
+                type="button"
+                class="an-sort-btn"
+                data-clip-sort="date"
+                data-dir=""
+                aria-pressed="false"
+              >
+                Fecha
+                <Icon name="sort" class="an-sort-glyph" size={12} />
+              </button>
+              <button
+                type="button"
+                class="an-sort-btn"
+                data-clip-sort="title"
+                data-dir=""
+                aria-pressed="false"
+              >
+                Título
+                <Icon name="sort" class="an-sort-glyph" size={12} />
+              </button>
+            </div>
+          )}
+        </div>
+        {
+          clips.rest.length === 0 ? (
+            <p class="an-empty-inline">
+              No hay más clips fuera de los destacados en este periodo.
+            </p>
+          ) : (
+            <div class="an-clip-list" data-clip-list>
+              {clips.rest.map((clip) => {
+                const parts = interactionParts(clip);
+                return (
+                  <article
+                    class="an-clip-row"
+                    data-clip-row={clip.id}
+                    data-sort-views={clip.views ?? ""}
+                    data-sort-date={clip.date}
+                    data-sort-title={clip.title}
+                  >
+                    <div
+                      class:list={[
+                        "an-clip-row-thumb",
+                        { "an-post-thumb--placeholder": !clip.thumbnail },
+                      ]}
+                    >
+                      {clip.thumbnail ? (
+                        <img
+                          src={clip.thumbnail}
+                          alt=""
+                          width="48"
+                          height="48"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      ) : (
+                        <Icon name={postTypeIcon(clip.type)} size={18} />
+                      )}
+                    </div>
+                    <div class="an-clip-row-main">
+                      <span class="an-post-platform">
+                        <PlatformLogo platform={clip.platform} />
+                        {getPlatform(clip.platform).name}
+                      </span>
+                      <h3 class="an-clip-row-title">{clip.title}</h3>
+                      <p class="an-post-meta">
+                        {formatDateLong(clip.date)} · {postTypeLabel(clip.type)}
+                      </p>
+                      {parts.length > 0 && (
+                        <ul class="an-post-metrics">
+                          {parts.map((part) => (
+                            <li class="an-post-metric" data-metric={part.id}>
+                              <span class="an-post-metric-value">
+                                {part.value}
+                              </span>
+                              <span class="an-post-metric-label">
+                                {part.label}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div class="an-clip-row-metric">
+                      <span class="an-clip-row-views">
+                        {clip.views === null
+                          ? "—"
+                          : formatInteger(clip.views)}
+                      </span>
+                      <span class="an-clip-row-metric-label">
+                        {clips.metricLabel}
+                      </span>
+                    </div>
+                    <div class="an-clip-row-actions">
+                      {clip.url ? (
+                        <a
+                          class="an-post-link"
+                          href={clip.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Abrir clip en ${getPlatform(clip.platform).name}`}
+                        >
+                          <Icon name="external" size={16} />
+                        </a>
+                      ) : (
+                        <span
+                          class="an-post-link is-disabled"
+                          aria-disabled="true"
+                          title="Enlace no disponible"
+                        >
+                          <Icon name="link-off" size={16} />
+                        </span>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )
+        }
+      </section>
+    </>
+  )
+}

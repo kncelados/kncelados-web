@@ -1,0 +1,25 @@
+---
+export const prerender = false;
+
+import AnalyticsLayout from "@/layouts/AnalyticsLayout.astro";
+import ConstructionPanel from "@/components/analytics/ConstructionPanel.astro";
+import { getDashboardView } from "@/lib/analytics/index";
+
+const view = await getDashboardView(Astro.url.searchParams);
+const subtitle = `${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
+---
+
+<AnalyticsLayout
+  title="Monetización · Analítica · KNCELADOS"
+  view={view}
+  active="monetizacion"
+>
+  <Fragment slot="head">
+    <div class="an-page-head-left">
+      <h1 class="an-title">Monetización</h1>
+      <p class="an-subtitle">{subtitle}</p>
+    </div>
+  </Fragment>
+
+  <ConstructionPanel />
+</AnalyticsLayout>
