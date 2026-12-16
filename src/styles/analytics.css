@@ -1919,3 +1919,111 @@ html {
     display: none;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Administración · importación manual de Spotify
+   -------------------------------------------------------------------------- */
+
+.an-admin-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.an-card-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--an-text);
+}
+
+.an-admin-subtitle {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--an-text);
+}
+
+.an-admin-text {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--an-text-2);
+}
+
+.an-admin-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--an-text-2);
+}
+
+.an-admin-notes strong {
+  color: var(--an-text);
+  font-weight: 600;
+}
+
+.an-admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.an-admin-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--an-text-2);
+}
+
+.an-file-input {
+  width: 100%;
+  padding: 12px;
+  border: 1px dashed var(--an-border-strong);
+  border-radius: var(--an-radius-control);
+  background: var(--an-input);
+  color: var(--an-text);
+  font-size: 14px;
+}
+
+.an-file-input::file-selector-button {
+  margin-right: 12px;
+  padding: 7px 12px;
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-tile);
+  background: var(--an-card);
+  color: var(--an-text);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.an-admin-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.an-admin-submit {
+  width: auto;
+  min-width: 180px;
+  padding: 0 20px;
+}
+
+.an-admin-report {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.an-admin-report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--an-text-2);
+  overflow-wrap: anywhere;
+}

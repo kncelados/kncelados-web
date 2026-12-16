@@ -1,15 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { hash } from "bcryptjs";
 import {
+  ADMIN_SESSION_COOKIE,
   SESSION_COOKIE,
   SESSION_MAX_AGE_SECONDS,
+  buildAdminSessionCookie,
+  buildClearAdminSessionCookie,
   buildClearSessionCookie,
   buildSessionCookie,
   createRateLimiter,
   createSessionNonce,
   createSessionToken,
+  getAdminSessionFromCookieHeader,
   getSessionFromCookieHeader,
+  isAdminAuthConfigured,
   isAuthConfigured,
+  readAdminAuthConfig,
   readAuthConfig,
   verifyPassword,
   verifySessionToken,
@@ -302,5 +308,124 @@ describe("limitador de intentos", () => {
     for (let attempt = 0; attempt < 10; attempt += 1) limiter.check("a");
 
     expect(limiter.check("a")).toEqual({ allowed: true, retryAfterSeconds: 0 });
+  });
+});
+
+describe("administración: configuración y cookie separada", () => {
+  const adminHash = `$2b$04$${"b".repeat(53)}`;
+  const agencyHash = HASH_FIXTURE;
+  const adminEnv = {
+    ANALYTICS_ADMIN_PASSWORD_HASH: adminHash,
+    ANALYTICS_SESSION_SECRET: SECRET,
+  };
+  const agencyEnv = {
+    ANALYTICS_PASSWORD_HASH: agencyHash,
+    ANALYTICS_SESSION_SECRET: SECRET,
+  };
+
+  test("readAdminAuthConfig exige ANALYTICS_ADMIN_PASSWORD_HASH válido y secreto", () => {
+    expect(readAdminAuthConfig(null)).toBeNull();
+    expect(readAdminAuthConfig({})).toBeNull();
+    expect(
+      readAdminAuthConfig({
+        ANALYTICS_PASSWORD_HASH: agencyHash,
+        ANALYTICS_SESSION_SECRET: SECRET,
+      }),
+    ).toBeNull();
+    expect(
+      readAdminAuthConfig({
+        ANALYTICS_ADMIN_PASSWORD_HASH: "no-es-un-hash",
+        ANALYTICS_SESSION_SECRET: SECRET,
+      }),
+    ).toBeNull();
+    expect(
+      readAdminAuthConfig({ ANALYTICS_ADMIN_PASSWORD_HASH: adminHash }),
+    ).toBeNull();
+    expect(
+      readAdminAuthConfig({
+        ANALYTICS_ADMIN_PASSWORD_HASH: Buffer.from(adminHash, "utf8").toString(
+          "base64url",
+        ),
+        ANALYTICS_SESSION_SECRET: SECRET,
+      }),
+    ).toEqual({ passwordHash: adminHash, secret: SECRET });
+    expect(isAdminAuthConfigured(adminEnv)).toBe(true);
+  });
+
+  test("la cookie de administración tiene los mismos atributos y nombre propio", () => {
+    const cookie = buildAdminSessionCookie("v1.123.nonce.sig", { secure: false });
+    expect(cookie.startsWith(`${ADMIN_SESSION_COOKIE}=v1.123.nonce.sig;`)).toBe(
+      true,
+    );
+    expect(ADMIN_SESSION_COOKIE).not.toBe(SESSION_COOKIE);
+    expect(cookie).toContain("Path=/");
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Strict");
+    expect(cookie).toContain("Max-Age=604800");
+    expect(cookie).not.toContain("Secure");
+    expect(
+      buildAdminSessionCookie("v1.123.nonce.sig", { secure: true }),
+    ).toContain("; Secure");
+
+    const clear = buildClearAdminSessionCookie({ secure: true });
+    expect(clear.startsWith(`${ADMIN_SESSION_COOKIE}=;`)).toBe(true);
+    expect(clear).toContain("Max-Age=0");
+    expect(clear).toContain("; Secure");
+  });
+
+  test("la cookie de administración se valida con su hash y nunca con la de agencia", () => {
+    const adminToken = tokenFor(adminHash, { expSeconds: NOW + 604800 });
+    const agencyToken = tokenFor(agencyHash, { expSeconds: NOW + 604800 });
+
+    expect(
+      getAdminSessionFromCookieHeader(
+        `otra=1; ${ADMIN_SESSION_COOKIE}=${adminToken}`,
+        adminEnv,
+        { nowSeconds: NOW },
+      ),
+    ).toEqual({ valid: true });
+
+    // La cookie de la agencia no abre la administración.
+    expect(
+      getAdminSessionFromCookieHeader(
+        `${SESSION_COOKIE}=${agencyToken}`,
+        { ...adminEnv, ANALYTICS_PASSWORD_HASH: agencyHash },
+        { nowSeconds: NOW },
+      ),
+    ).toMatchObject({ valid: false, reason: "missing" });
+
+    // Un token de agencia metido en la cookie de administración no vale.
+    expect(
+      getAdminSessionFromCookieHeader(
+        `${ADMIN_SESSION_COOKIE}=${agencyToken}`,
+        { ...adminEnv, ANALYTICS_PASSWORD_HASH: agencyHash },
+        { nowSeconds: NOW },
+      ),
+    ).toEqual({ valid: false, reason: "bad-signature" });
+
+    // La cookie de administración no abre las páginas normales.
+    expect(
+      getSessionFromCookieHeader(
+        `${ADMIN_SESSION_COOKIE}=${adminToken}; ${SESSION_COOKIE}=${agencyToken}`,
+        { ...agencyEnv, ANALYTICS_ADMIN_PASSWORD_HASH: adminHash },
+        { nowSeconds: NOW },
+      ),
+    ).toEqual({ valid: true });
+    expect(
+      getSessionFromCookieHeader(
+        `${ADMIN_SESSION_COOKIE}=${adminToken}`,
+        { ...agencyEnv, ANALYTICS_ADMIN_PASSWORD_HASH: adminHash },
+        { nowSeconds: NOW },
+      ),
+    ).toMatchObject({ valid: false, reason: "missing" });
+
+    // Sin ANALYTICS_ADMIN_PASSWORD_HASH la administración no está configurada.
+    expect(
+      getAdminSessionFromCookieHeader(
+        `${ADMIN_SESSION_COOKIE}=${adminToken}`,
+        agencyEnv,
+        { nowSeconds: NOW },
+      ),
+    ).toMatchObject({ valid: false, reason: "not-configured" });
   });
 });

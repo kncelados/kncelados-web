@@ -48,6 +48,7 @@
 |---|---|---|
 | `ANALYTICS_PASSWORD_HASH` | Hash bcrypt (coste 12) de la contraseña única compartida con la agencia. El script lo imprime en base64url (sin `$`) porque Vite expande los `$` de los ficheros de entorno; también se acepta el bcrypt en claro o con los `$` escapados | Sí |
 | `ANALYTICS_SESSION_SECRET` | Secreto aleatorio de 32 caracteres o más (base64url) para firmar la sesión | Sí |
+| `ANALYTICS_ADMIN_PASSWORD_HASH` | Hash bcrypt de la contraseña de **administración** (mismos formatos que `ANALYTICS_PASSWORD_HASH`). Habilita la importación CSV de Spotify en `/analytics/admin`. Si falta, la administración responde `503` y la página explica que no está configurada | No |
 | `ANALYTICS_DEMO_MODE` | `true` fuerza el conjunto de datos de ejemplo. **Solo válido fuera de producción** (ver §6) | No |
 
 - Se leen con `import.meta.env` (convención del repo) y nunca se exponen al frontend.
@@ -419,7 +420,7 @@ local y que «Cerrar sesión» devuelve a la pantalla de acceso y borra la cooki
 | Integraciones reales de Instagram, Facebook, TikTok y YouTube | **Pendiente — Fase 4** |
 | Persistencia histórica en Supabase | **Pendiente — Fase 4** |
 | Cron diario y reintentos en Vercel | **Pendiente — Fase 5** |
-| Importación CSV de administración para Spotify | **Pendiente — Fase 4** |
+| Importación CSV de administración para Spotify | Hecho — `/analytics/admin`, CSV de Spotify for Creators (ver «Importación manual de Spotify (administración)») |
 | Tokens OAuth y renovación automática | **Pendiente — Fase 4** |
 | Informe masivo de Reporting API (impresiones/CTR de YouTube) | **Pendiente — Fase 4** |
 
@@ -429,6 +430,110 @@ Este documento no modifica `docs/ARCHITECTURE.md` ni `docs/ROADMAP.md`: los actu
 el cierre del hito (checklist de estado y resumen de arquitectura) al terminar las
 tareas del dashboard.
 
+## Importación manual de Spotify (administración)
+
+Utilidad privada de administración en **`/analytics/admin`** para importar los CSV que
+Spotify for Creators exporta desde `creators.spotify.com`. Es independiente del acceso
+de la agencia y **la agencia nunca recibe la contraseña de administración**.
+
+### Configuración
+
+- Variable `ANALYTICS_ADMIN_PASSWORD_HASH`: hash bcrypt de la contraseña de
+  administración. Se aceptan los mismos formatos que `ANALYTICS_PASSWORD_HASH` (base64url
+  que imprime el script, bcrypt en claro o con `$` escapados).
+- Se genera con `bun run analytics:password "<frase de al menos 12 caracteres>"`: copia
+  el valor base64url de la línea `ANALYTICS_PASSWORD_HASH='...'` que imprime el script y
+  pégalo como valor de `ANALYTICS_ADMIN_PASSWORD_HASH` (en `.env` o en Vercel). Usa un
+  valor distinto del de la agencia.
+- Comparte `ANALYTICS_SESSION_SECRET` con el acceso de la agencia. La cookie de
+  administración es `knc_analytics_admin` (7 días, `HttpOnly`, `SameSite=Strict`,
+  `Secure` en HTTPS) y se firma con el hash de administración: cambiarlo invalida todas
+  las sesiones de administración.
+- Si falta `ANALYTICS_ADMIN_PASSWORD_HASH`, `/api/analytics/admin/login` responde `503`
+  («La administración no está configurada.») y `/analytics/admin` muestra ese aviso.
+- Separación: la cookie de agencia (`knc_analytics_session`) nunca abre
+  `/analytics/admin` ni `/api/analytics/admin/*`; la cookie de administración no abre
+  `/analytics` ni las páginas normales del dashboard. El middleware aplica sesiones
+  distintas a cada prefijo.
+
+### CSV a descargar de Spotify for Creators
+
+Descarga cada gráfica/sección en CSV desde `creators.spotify.com` y súbelas juntas o por
+partes en `/analytics/admin` (máximo 5 MB en total). **El nombre del fichero y el rango de
+fechas pueden variar** (por ejemplo `..._desde siempre.csv` o
+`..._1-1-2026--15-12-2026.csv`): el importador identifica cada CSV por sus columnas de
+cabecera, no por el nombre.
+
+- **Performance**: `Fecha, Escuchas y descargas, Escuchas (en Spotify), Descargas (en otros sitios), Audiencia, Audiencia (en Spotify), Audiencia (en otros sitios)`.
+- **Engagement**: `Fecha, Tiempo de consumo (horas), Media de tiempo de consumo (horas), Comentarios, Seguidores`.
+- **Audience Segments**: `Fecha, Total, Recurrente, Nueva` (se reconoce y cuenta, pero los oyentes diarios se toman de `Audiencia` de Performance según el contrato).
+- **Daily Impressions**: `Fecha, Impresiones`.
+- **Gender**: `Género, Porcentaje`.
+- **Age by Gender**: `Edad, Porcentaje total...`.
+- **Geo Location**: `Ubicación, Porcentaje` (nombres de país en inglés; los habituales se traducen al español, España incluida para `spainShare`).
+- **Episode Completion Rates**, **Top Episodes by Consumption Time**, **Top Episodes by Impressions**: se fusionan por `URI del episodio` (`spotify:episode:<id>`).
+- **Trends Chart (First 7 Days)**: se reconoce, pero no se importa como publicación porque no trae `URI del episodio`.
+- **Week Over Week Retention**: `Semana que empieza, Tasa de retención (%)`.
+- **Apps**: no se importa (fuera de alcance); se reporta como fichero omitido.
+- Cualquier otro CSV o contenido binario se omite y el informe indica el motivo; los
+  ficheros son opcionales (por ejemplo, Performance + Engagement ya alimentan la serie
+  diaria).
+
+### Qué se importa
+
+- `analytics_metric_daily` (plataforma `spotify`): `views` = `Escuchas (en Spotify)`
+  diarias de Performance (o `Escuchas y descargas` si falta la columna de Spotify; si no
+  hay ninguna, `null`); `followers` = acumulado de `Seguidores` de Engagement (altas
+  diarias); `posts` = episodios por `Fecha de publicación` (0 en el resto de días);
+  `extras` diarios: `listeners` = `Audiencia` de Performance, `impressions` =
+  Daily Impressions, `consumptionHours` = `Tiempo de consumo (horas)` de Engagement;
+  `reach` queda `null`.
+- `analytics_period_extras` para las ventanas de 7/30/90 días que terminan hoy y sus tres
+  ventanas anteriores: `consumptionHours` = suma de horas diarias de la ventana;
+  `listeners` = **media de audiencia diaria** de la ventana (nunca una suma);
+  `retention` = media de las filas de Week Over Week Retention cuya semana empieza dentro
+  de la ventana (`null` si no hay ninguna); `audienceTrend` = variación porcentual de la
+  media de audiencia diaria frente a la ventana anterior. No se escriben totales de
+  reproducciones por periodo (el dashboard suma la serie diaria) ni filas de
+  `analytics_period_reach` para Spotify.
+- `analytics_posts` (plataforma `spotify`): episodios fusionados por id de
+  `URI del episodio`, `type: "episode"`, título, `published_at` ISO, URL
+  `https://open.spotify.com/episode/<id>`, miniatura `null` y métricas de interacción
+  `null` (no están en estos CSV). Upsert idempotente por `platform,post_id`.
+- `analytics_demographics` (plataforma `spotify`): `gender` (Masculino→Hombres,
+  Femenino→Mujeres, No binario→No binario, Sin/No especificado→Sin especificar), `age`
+  (`Edad` + `Porcentaje total`) y `country` (`Ubicación` traducida; el resto de etiquetas
+  se conservan tal cual). Las cuotas se guardan tal como las da Spotify (`Porcentaje/100`,
+  sin renormalizar). No hay `city`: las ciudades quedan vacías y el dashboard muestra
+  «Sin desglose disponible».
+- `analytics_platform_status`: tras una importación correcta se guarda Spotify como
+  `{ state: "ok", source: "manual", last_updated: <ahora>, message: "Importado desde CSV de
+  Spotify for Creators (<n> ficheros) — <fecha>..." }` con las notas de cobertura.
+
+### Notas de integridad (S14)
+
+- **Seguidores**: es el acumulado de las altas diarias exportadas desde 2023-11-28; no
+  es necesariamente el total real de seguidores si hubo altas no exportadas.
+- **Oyentes**: la métrica de periodo es la **media de audiencia diaria** del CSV; los
+  únicos diarios **no se suman** entre días (sumar únicos diarios inventaría una audiencia
+  mayor que la real).
+- **Horas de consumo**: suma de las horas diarias del CSV dentro de la ventana.
+- **Retención**: media de la retención semanal exportada; no hay curva por episodio.
+- **Publicaciones**: el contador diario solo incluye los episodios presentes en los CSV
+  importados (cobertura parcial); nunca se fabrican episodios ausentes.
+- **Alcance**: no disponible (Spotify no exporta alcance de cuentas); el dashboard muestra
+  «—».
+
+### Uso
+
+1. Abre `/analytics/admin` e introduce la contraseña de administración.
+2. Selecciona los CSV descargados y pulsa «Importar CSV».
+3. El informe muestra los ficheros importados y omitidos (con motivo), filas diarias,
+   publicaciones, filas de demografía y ventanas de periodo escritas.
+
+La página es privada (`noindex`, cabeceras privadas del middleware) y tiene un enlace de
+vuelta a `/analytics` y botón para cerrar la sesión de administración.
+
 ## Puesta en producción (Vercel)
 
 ### Variables de entorno (Production, y Preview si se quiere probar)
@@ -437,6 +542,7 @@ Obligatorias para el dashboard y la colecta diaria (los valores están en el fic
 | Variable | Para qué |
 |---|---|
 | `ANALYTICS_PASSWORD_HASH` | acceso privado (hash base64url que imprime `bun run analytics:password`) |
+| `ANALYTICS_ADMIN_PASSWORD_HASH` | acceso de administración a `/analytics/admin` (otro hash base64url generado con `bun run analytics:password`; la agencia no lo conoce) |
 | `ANALYTICS_SESSION_SECRET` | firma de la cookie de sesión (≥32 caracteres) |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | base de datos de métricas (esquema en `supabase/migrations/`) |
 | `META_APP_ID`, `META_APP_SECRET`, `META_PAGE_ACCESS_TOKEN`, `FB_PAGE_ID`, `IG_USER_ID` | Instagram + Facebook (token de página derivado de un token de usuario de larga duración) |

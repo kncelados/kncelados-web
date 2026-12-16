@@ -4,6 +4,9 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 /** Nombre de la cookie de sesión del dashboard privado. */
 export const SESSION_COOKIE = "knc_analytics_session";
 
+/** Cookie de sesión de la administración (importación CSV), separada de la agencia. */
+export const ADMIN_SESSION_COOKIE = "knc_analytics_admin";
+
 /** Duración de la sesión: 7 días. */
 export const SESSION_MAX_AGE_SECONDS = 604800;
 
@@ -18,6 +21,11 @@ export interface AnalyticsAuthEnv {
   ANALYTICS_PASSWORD_HASH?: string;
   ANALYTICS_SESSION_SECRET?: string;
   [key: string]: unknown;
+}
+
+/** Variables de entorno del acceso de administración (importación CSV). */
+export interface AnalyticsAdminAuthEnv extends AnalyticsAuthEnv {
+  ANALYTICS_ADMIN_PASSWORD_HASH?: string;
 }
 
 /** Configuración normalizada de autenticación. */
@@ -160,6 +168,27 @@ export function isAuthConfigured(
   return readAuthConfig(env) !== null;
 }
 
+/**
+ * Lee la configuración de la administración: `ANALYTICS_ADMIN_PASSWORD_HASH`
+ * (mismos formatos que `ANALYTICS_PASSWORD_HASH`) + `ANALYTICS_SESSION_SECRET`.
+ */
+export function readAdminAuthConfig(
+  env: AnalyticsAdminAuthEnv | null | undefined,
+): AnalyticsAuthConfig | null {
+  if (!env) return null;
+  const passwordHash = normalizePasswordHash(env.ANALYTICS_ADMIN_PASSWORD_HASH);
+  const secret = normalizeSecret(env.ANALYTICS_SESSION_SECRET);
+  if (!passwordHash || !secret) return null;
+  return { passwordHash, secret };
+}
+
+/** `true` si la administración está configurada. */
+export function isAdminAuthConfigured(
+  env: AnalyticsAdminAuthEnv | null | undefined,
+): boolean {
+  return readAdminAuthConfig(env) !== null;
+}
+
 /** Compara una contraseña en claro con el hash bcrypt almacenado en el entorno. */
 export async function verifyPassword(
   password: string,
@@ -289,6 +318,23 @@ export function buildClearSessionCookie(
   return secure ? `${base}; Secure` : base;
 }
 
+/** Construye la cabecera `Set-Cookie` de la sesión de administración. */
+export function buildAdminSessionCookie(
+  token: string,
+  { secure = false }: SessionCookieOptions = {},
+): string {
+  const base = `${ADMIN_SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_MAX_AGE_SECONDS}`;
+  return secure ? `${base}; Secure` : base;
+}
+
+/** Construye la cabecera `Set-Cookie` que elimina la sesión de administración. */
+export function buildClearAdminSessionCookie(
+  { secure = false }: SessionCookieOptions = {},
+): string {
+  const base = `${ADMIN_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`;
+  return secure ? `${base}; Secure` : base;
+}
+
 function parseCookies(cookieHeader: string): Map<string, string> {
   const cookies = new Map<string, string>();
   for (const part of cookieHeader.split(";")) {
@@ -325,6 +371,29 @@ export function getSessionFromCookieHeader(
     return { valid: false, reason: "missing" };
   }
   const token = parseCookies(cookieHeader).get(SESSION_COOKIE);
+  if (!token) return { valid: false, reason: "missing" };
+  return verifySessionToken(token, {
+    passwordHash: config.passwordHash,
+    secret: config.secret,
+    nowSeconds: options.nowSeconds,
+  });
+}
+
+/**
+ * Lee la cookie de sesión de administración y la valida contra
+ * `ANALYTICS_ADMIN_PASSWORD_HASH`. La cookie de la agencia nunca se acepta aquí.
+ */
+export function getAdminSessionFromCookieHeader(
+  cookieHeader: string | null,
+  env: AnalyticsAdminAuthEnv | null | undefined,
+  options: { nowSeconds?: number } = {},
+): SessionLookupResult {
+  const config = readAdminAuthConfig(env);
+  if (!config) return { valid: false, reason: "not-configured" };
+  if (typeof cookieHeader !== "string" || cookieHeader.length === 0) {
+    return { valid: false, reason: "missing" };
+  }
+  const token = parseCookies(cookieHeader).get(ADMIN_SESSION_COOKIE);
   if (!token) return { valid: false, reason: "missing" };
   return verifySessionToken(token, {
     passwordHash: config.passwordHash,

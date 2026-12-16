@@ -442,14 +442,14 @@ export const SPOTIFY_METRICS: PlatformMetricSpec[] = [
     format: "integer",
     derived: "followers",
     state: "manual",
-    note: "Seguidores del podcast al cierre del periodo, acumulados a partir de las importaciones CSV de Spotify for Creators (que informa de altas del periodo, no del total).",
+    note: "Acumulado de altas diarias de seguidores exportadas desde 2023-11-28 (CSV de Spotify for Creators).",
   },
   {
     id: "listeners",
     label: "Oyentes",
     format: "integer",
     state: "manual",
-    note: "Oyentes únicos estimados del periodo (audiencia de Spotify for Creators). No es una audiencia deduplicada entre periodos.",
+    note: "Media de audiencia diaria única del periodo (Spotify for Creators); los únicos diarios no se suman entre días.",
   },
   {
     id: "plays",
@@ -464,7 +464,7 @@ export const SPOTIFY_METRICS: PlatformMetricSpec[] = [
     label: "Horas de consumo",
     format: "hours",
     state: "manual",
-    note: "Horas escuchadas del periodo (consumption time de Spotify for Creators).",
+    note: "Suma de las horas de consumo diarias del CSV de Spotify for Creators.",
   },
   {
     id: "retention",
@@ -472,7 +472,7 @@ export const SPOTIFY_METRICS: PlatformMetricSpec[] = [
     format: "percentPoints",
     group: "Retención y evolución de audiencia",
     state: "manual",
-    note: "Porcentaje medio del episodio escuchado (retención de Spotify for Creators). No hay curva por episodio accesible por API.",
+    note: "Media de la retención semanal exportada en el CSV de Spotify for Creators (no hay curva por episodio).",
   },
   {
     id: "audienceTrend",
@@ -480,7 +480,7 @@ export const SPOTIFY_METRICS: PlatformMetricSpec[] = [
     format: "percentPoints",
     group: "Retención y evolución de audiencia",
     state: "manual",
-    note: "Variación porcentual de oyentes frente al periodo anterior.",
+    note: "Variación porcentual de la media de audiencia diaria frente al periodo anterior.",
   },
 ];
 
