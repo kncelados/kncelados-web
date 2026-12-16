@@ -19,7 +19,8 @@
     "start": "astro dev",
     "build": "astro check && astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "spotify:sync": "node ./scripts/spotify-sync.mjs"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.10",
@@ -50,6 +51,7 @@
     "@types/luxon": "^3.7.2",
     "cohere-ai": "7.9.3",
     "open-graph-scraper": "6.5.1",
+    "playwright-core": "^1.66.0",
     "prettier": "3.2.5",
     "prettier-plugin-astro": "0.13.0",
     "qrcode": "1.5.4"

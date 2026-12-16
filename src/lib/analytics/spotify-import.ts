@@ -207,30 +207,50 @@ const cell = (row: string[], table: Table, name: string): string => {
 const hasAny = (table: Table, names: readonly string[]): boolean =>
   names.some((name) => has(table, name));
 
+/** Primera columna presente de una lista de alias (Spotify renombra cabeceras). */
+const cellAny = (row: string[], table: Table, names: readonly string[]): string => {
+  for (const name of names) {
+    if (has(table, name)) return cell(row, table, name);
+  }
+  return "";
+};
+
 function detectKind(table: Table): SpotifyImportFileKind {
   if (has(table, "Aplicación") && has(table, "Porcentaje")) return "apps";
   if (has(table, "Género") && has(table, "Porcentaje")) return "gender";
   if (has(table, "Edad") && has(table, "Porcentaje total")) return "ageByGender";
   if (has(table, "Ubicación") && has(table, "Porcentaje")) return "geoLocation";
   if (
-    has(table, "Semana que empieza") &&
+    hasAny(table, ["Semana que empieza", "Semana que comienza"]) &&
     has(table, "Tasa de retención (%)")
   ) {
     return "weekOverWeekRetention";
   }
-  if (has(table, "Título del episodio")) {
+  const titleCol = ["Título del episodio", "Nombre del episodio"].find((n) => has(table, n));
+  const uriCol = ["URI del episodio", "Código URI del episodio"].find((n) => has(table, n));
+  if (titleCol) {
     if (has(table, "Tasa de finalización (%)")) return "episodeCompletionRates";
-    if (has(table, "Impresiones totales")) return "topEpisodesImpressions";
-    if (has(table, "Tiempo de consumo (horas)") && has(table, "URI del episodio")) {
+    if (hasAny(table, ["Impresiones totales", "Total de impresiones"])) {
+      return "topEpisodesImpressions";
+    }
+    if (has(table, "Tiempo de consumo (horas)") && uriCol) {
       return "topEpisodesConsumption";
     }
-    if (has(table, "Rendimiento") && has(table, "Escuchas y descargas")) {
+    if (
+      has(table, "Rendimiento") &&
+      hasAny(table, ["Escuchas y descargas", "Reproducciones y descargas"])
+    ) {
       return "trendsFirst7Days";
     }
   }
   if (has(table, "Fecha")) {
     if (
-      hasAny(table, ["Escuchas y descargas", "Escuchas (en Spotify)"]) ||
+      hasAny(table, [
+        "Escuchas y descargas",
+        "Escuchas (en Spotify)",
+        "Reproducciones y descargas",
+        "Reproducciones (en Spotify)",
+      ]) ||
       has(table, "Audiencia")
     ) {
       return "performance";
@@ -467,20 +487,26 @@ export function parseSpotifyCsvFiles(
 
     switch (kind) {
       case "performance": {
-        const hasSpotifyPlays = has(table, "Escuchas (en Spotify)");
-        const hasTotalPlays = has(table, "Escuchas y descargas");
+        const spotifyCol = [
+          "Escuchas (en Spotify)",
+          "Reproducciones (en Spotify)",
+        ].find((n) => has(table, n));
+        const totalCol = [
+          "Escuchas y descargas",
+          "Reproducciones y descargas",
+        ].find((n) => has(table, n));
         const hasAudience = has(table, "Audiencia");
         for (const row of table.rows) {
           const day = parseSpanishDate(cell(row, table, "Fecha"));
           if (!day) continue;
           rowsParsed += 1;
-          const spotifyPlays = hasSpotifyPlays
-            ? parseNumber(cell(row, table, "Escuchas (en Spotify)"))
+          const spotifyPlays = spotifyCol
+            ? parseNumber(cell(row, table, spotifyCol))
             : null;
-          const totalPlays = hasTotalPlays
-            ? parseNumber(cell(row, table, "Escuchas y descargas"))
+          const totalPlays = totalCol
+            ? parseNumber(cell(row, table, totalCol))
             : null;
-          const views = hasSpotifyPlays ? spotifyPlays : totalPlays;
+          const views = spotifyCol ? spotifyPlays : totalPlays;
           const audience = hasAudience
             ? parseNumber(cell(row, table, "Audiencia"))
             : null;
@@ -576,8 +602,8 @@ export function parseSpotifyCsvFiles(
       case "topEpisodesConsumption":
       case "topEpisodesImpressions": {
         for (const row of table.rows) {
-          const title = cell(row, table, "Título del episodio").trim();
-          const uri = cell(row, table, "URI del episodio");
+          const title = cellAny(row, table, ["Título del episodio", "Nombre del episodio"]).trim();
+          const uri = cellAny(row, table, ["URI del episodio", "Código URI del episodio"]);
           const publishedAt = parseSpanishDate(
             cell(row, table, "Fecha de publicación"),
           );
@@ -591,7 +617,7 @@ export function parseSpotifyCsvFiles(
       }
       case "trendsFirst7Days": {
         for (const row of table.rows) {
-          const title = cell(row, table, "Título del episodio").trim();
+          const title = cellAny(row, table, ["Título del episodio", "Nombre del episodio"]).trim();
           const publishedAt = parseSpanishDate(
             cell(row, table, "Fecha de publicación"),
           );
@@ -606,7 +632,7 @@ export function parseSpotifyCsvFiles(
       case "weekOverWeekRetention": {
         for (const row of table.rows) {
           const weekStart = parseSpanishDate(
-            cell(row, table, "Semana que empieza"),
+            cellAny(row, table, ["Semana que empieza", "Semana que comienza"]),
           );
           const rate = parseNumber(cell(row, table, "Tasa de retención (%)"));
           if (!weekStart || rate === null) continue;

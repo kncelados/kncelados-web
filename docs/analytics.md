@@ -562,3 +562,18 @@ No se define `ANALYTICS_DEMO_MODE` en producción: con `VERCEL_ENV=production` l
 2. Cargar las variables en Vercel → Production.
 3. Abrir `/analytics` en producción e iniciar sesión.
 4. Lanzar el cron manualmente una vez y comprobar que el estado de Instagram, Facebook y YouTube pasa a OK y que las cifras aparecen.
+
+### Descarga automática local (opcional, solo tu máquina)
+
+Además de subir los CSV a mano en `/analytics/admin`, en tu PC puedes automatizar la descarga con Brave y Playwright (`scripts/spotify-sync.mjs`, `playwright-core` como devDependency):
+
+```bash
+node scripts/spotify-sync.mjs login      # una vez: abre Brave con perfil propio y esperas a iniciar sesión a mano
+node scripts/spotify-sync.mjs download   # recorre las 4 pestañas de analíticas y descarga los CSV a Documents/spotify-csv
+bun --env-file=<fichero-de-entorno> scripts/spotify-sync.mjs import   # importa esos CSV a Supabase
+```
+
+- El perfil de Brave vive en `~/.knc-spotify-profile` (fuera del repo); no se guardan contraseñas. La sesión de Spotify caduca de vez en cuando: cuando pase, repite `login` a mano.
+- `download` usa el selector «Desde el inicio» cuando la pestaña lo ofrece, pulsa todos los botones «Exportar» de Descripción general, Audiencia, Descubrimiento e Interacción y guarda los CSV. Spotify renombra columnas con el tiempo; el parser acepta las dos variantes conocidas («Escuchas»/«Reproducciones», «URI del episodio»/«Código URI del episodio», «Semana que empieza»/«Semana que comienza»).
+- `import` lee el entorno del proceso y escribe en Supabase; ejecútalo con `bun` (los CSV también se pueden subir desde `/analytics/admin`).
+- Se puede llevar al servidor 24/7 (misma herramienta en modo headless copiando el perfil de sesión), pero la sesión de Spotify caduca y habría que renovarla desde el PC de vez en cuando.

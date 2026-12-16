@@ -580,3 +580,26 @@ describe("detección de ficheros y omisiones", () => {
     expect(result.files[0].error).toContain("vacío");
   });
 });
+
+test("acepta las cabeceras nuevas de Spotify (Reproducciones, Código URI, Semana que comienza)", () => {
+  const perf = csv(
+    "Fecha,Reproducciones y descargas,Reproducciones (en Spotify),Descargas (en cualquier otra plataforma),Audiencia,Audiencia (en Spotify),Audiencia (en cualquier otra plataforma)",
+    "16/12/2026,120,100,20,55,50,5",
+  );
+  const episodes = csv(
+    "Título del episodio,Tasa de finalización (%),Fecha de publicación,Código URI del episodio",
+    "Episodio X,50,10/12/2026,spotify:episode:ABC123",
+  );
+  const retention = csv("Semana que comienza,Tasa de retención (%)", "1/12/2026,44.5");
+  const result = parseSpotifyCsvFiles(
+    [
+      { name: "a.csv", text: perf },
+      { name: "b.csv", text: episodes },
+      { name: "c.csv", text: retention },
+    ],
+    { today: "2026-12-16" },
+  );
+  expect(result.files.every((f) => !f.error)).toBe(true);
+  expect(result.daily.at(-1)?.views).toBe(100);
+  expect(result.posts[0]?.postId).toBe("ABC123");
+});
