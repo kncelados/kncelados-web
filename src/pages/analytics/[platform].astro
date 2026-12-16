@@ -7,6 +7,7 @@ import PlatformFilter from "@/components/analytics/PlatformFilter.astro";
 import MetricCard from "@/components/analytics/MetricCard.astro";
 import PostRow from "@/components/analytics/PostRow.astro";
 import DetailChart from "@/components/analytics/DetailChart.astro";
+import TikTokCsvNote from "@/components/analytics/TikTokCsvNote.astro";
 import FooterNotes from "@/components/analytics/FooterNotes.astro";
 import PlatformLogo from "@/components/analytics/PlatformLogo.astro";
 import { formatDateTime } from "@/lib/analytics/format";
@@ -31,7 +32,9 @@ if (!isPlatformId(platformParam)) {
 
 const platform = platformParam;
 const definition = getPlatform(platform);
-const view = await getDashboardView(Astro.url.searchParams);
+const searchParams = new URLSearchParams(Astro.url.searchParams);
+if (platform === "tiktok") searchParams.set("platform", "tiktok");
+const view = await getDashboardView(searchParams);
 const detail = view.details[platform];
 const status = detail.status;
 const empty = isPlatformEmpty(detail);
@@ -111,6 +114,8 @@ const chartData = safeJsonForScript({
       </div>
     </div>
   </Fragment>
+
+  {view.manualTikTokHistory && <TikTokCsvNote history={view.manualTikTokHistory} period={view.period} />}
 
   {
     empty ? (

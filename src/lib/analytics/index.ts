@@ -1,7 +1,7 @@
 import { buildDemoDataset, buildEmptyDataset } from "./demo";
 import { formatPeriodLabel, todayInMadrid } from "./format";
 import { buildDashboardView, DASHBOARD_NOTES, postsForPeriod } from "./metrics";
-import { addDays, previousWindow, resolvePeriod, type DateWindow } from "./period";
+import { addDays, alignPresetToCoverage, buildCustomPeriod, MAX_CUSTOM_DAYS, previousWindow, resolvePeriod, type DateWindow, type Period } from "./period";
 import {
   assembleStoredDataset,
   getStore,
@@ -174,12 +174,22 @@ export async function getContentView(
 /** Full view model for the requested period (server-side aggregation). */
 export async function getDashboardView(
   searchParams: URLSearchParams,
-): Promise<DashboardView> {
+): Promise<DashboardView & { manualTikTokHistory: Period | null }> {
   const today = todayInMadrid();
-  const period = resolvePeriod(searchParams, today);
+  const requested = resolvePeriod(searchParams, today);
   const platformFilter = resolvePlatformFilter(searchParams);
-  const dataset = await loadDataset(today, [period, previousWindow(period)], period);
-  return buildDashboardView(dataset, period, platformFilter);
+  const mayAlign = platformFilter === "tiktok" && requested.preset !== "custom";
+  // TikTok presets may move a few days backwards; include their stored posts before filtering the effective target window.
+  const dataset = await loadDataset(today, [requested, previousWindow(requested)], mayAlign ? undefined : requested);
+  const visibleCsv = platformFilter === "tiktok" && dataset.status.tiktok.source === "manual";
+  const days = visibleCsv ? dataset.series.tiktok.days.filter((p) => p.followers !== null && p.date <= today) : [];
+  const lastDay = days.at(-1)?.date;
+  const period = visibleCsv ? alignPresetToCoverage(requested, lastDay) : requested;
+  const limit = lastDay ? addDays(lastDay, -(MAX_CUSTOM_DAYS - 1)) : null;
+  const firstDay = days[0]?.date;
+  const manualTikTokHistory = limit && firstDay && lastDay ?
+    buildCustomPeriod(firstDay > limit ? firstDay : limit, lastDay) : null;
+  return { ...buildDashboardView(dataset, period, platformFilter), manualTikTokHistory };
 }
 
 export async function getPlatformView(

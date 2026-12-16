@@ -1,0 +1,12 @@
+---
+import { formatDateLong } from "@/lib/analytics/format";
+import type { Period } from "@/lib/analytics/period";
+interface Props { history: Period; period: Period }
+const { history, period } = Astro.props;
+const historicalHref = "/analytics/tiktok?from=" + history.from + "&to=" + history.to;
+const isFull = period.from === history.from && period.to === history.to;
+---
+<aside class="an-card an-tiktok-csv-note" aria-label="Cobertura de los datos de TikTok">
+  <p><strong>CSV de TikTok Studio hasta el {formatDateLong(history.to)}.</strong> El alcance único del periodo y el total de publicaciones no figuran en la exportación.</p>
+  {!isFull && <a class="an-btn-more" href={historicalHref}>Ver histórico del CSV</a>}
+</aside>

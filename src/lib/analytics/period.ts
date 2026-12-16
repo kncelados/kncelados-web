@@ -67,6 +67,13 @@ export function buildPresetPeriod(
   };
 }
 
+/** A manual export can lag today. Keep intentional custom date ranges untouched. */
+export function alignPresetToCoverage(period: Period, lastDay: IsoDate | undefined): Period {
+  return period.preset !== "custom" && lastDay && lastDay < period.to
+    ? buildPresetPeriod(period.preset, lastDay)
+    : period;
+}
+
 export function buildCustomPeriod(from: IsoDate, to: IsoDate): Period {
   return { preset: "custom", from, to, days: diffDays(from, to) };
 }

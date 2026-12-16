@@ -9,6 +9,7 @@ import SummaryCards from "@/components/analytics/SummaryCards.astro";
 import PlatformTable from "@/components/analytics/PlatformTable.astro";
 import OverviewCharts from "@/components/analytics/OverviewCharts.astro";
 import TopPosts from "@/components/analytics/TopPosts.astro";
+import TikTokCsvNote from "@/components/analytics/TikTokCsvNote.astro";
 import Demographics from "@/components/analytics/Demographics.astro";
 import FooterNotes from "@/components/analytics/FooterNotes.astro";
 import { getDashboardView } from "@/lib/analytics/index";
@@ -72,6 +73,8 @@ const chartData = safeJsonForScript({
       </button>
     </div>
   </Fragment>
+
+  {view.manualTikTokHistory && <TikTokCsvNote history={view.manualTikTokHistory} period={view.period} />}
 
   <SummaryCards
     cards={view.summary}

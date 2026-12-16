@@ -506,25 +506,28 @@ function buildSummary(
   };
 
   // --- Publicaciones (secondary level, value kept) ---
-  const posts = sumKnown(active.map((id) => aggs[id].posts));
-  const prevPosts = sumKnown(active.map((id) => prevAggs[id].posts));
+  const postsPlatforms = active.filter((id) => id !== "tiktok" || dataset.status.tiktok.source !== "manual");
+  const posts = sumKnown(postsPlatforms.map((id) => aggs[id].posts));
+  const prevPosts = sumKnown(postsPlatforms.map((id) => prevAggs[id].posts));
   const postsVariation = variationFor(
     posts,
     prevPosts,
-    sortedCoverage(active, (id) => aggs[id].posts !== null),
-    sortedCoverage(active, (id) => prevAggs[id].posts !== null),
+    sortedCoverage(postsPlatforms, (id) => aggs[id].posts !== null),
+    sortedCoverage(postsPlatforms, (id) => prevAggs[id].posts !== null),
   );
   const dailyPosts = days.map((date) =>
-    active.reduce(
+    postsPlatforms.reduce(
       (sum, id) =>
         sum + (aggs[id].days.find((point) => point.date === date)?.posts ?? 0),
       0,
     ),
   );
   const postsBaseNote =
-    platformFilter === "all"
-      ? "Contenidos publicados durante el periodo en todas las plataformas."
-      : "Contenidos publicados durante el periodo en la plataforma seleccionada.";
+    postsPlatforms.length !== active.length
+      ? "El CSV de TikTok contiene una selección de vídeos; no se conoce su total de publicaciones. TikTok se excluye de este recuento."
+      : platformFilter === "all"
+        ? "Contenidos publicados durante el periodo en todas las plataformas."
+        : "Contenidos publicados durante el periodo en la plataforma seleccionada.";
 
   const postsCard: SummaryCardView = {
     id: "posts",
