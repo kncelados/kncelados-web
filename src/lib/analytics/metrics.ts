@@ -567,6 +567,7 @@ function buildRows(
     (platform) => {
       const agg = aggs[platform.id];
       const prevAgg = prevAggs[platform.id];
+      const manualTikTok = platform.id === "tiktok" && dataset.status.tiktok.source === "manual";
       const reach = dataset.reach[platform.id](period.from, period.to);
       const prevReach = dataset.reach[platform.id](
         prevWindow.from,
@@ -634,7 +635,10 @@ function buildRows(
           "Variación porcentual de seguidores del periodo frente al cierre del periodo anterior.",
         views: viewsMetric,
         reach: reachMetric,
-        posts: {
+        posts: manualTikTok ? emptyMetric(
+          "La selección de vídeos del CSV no equivale al número de publicaciones.",
+          "El CSV de TikTok no indica el total de publicaciones.",
+        ) : {
           value: agg.posts,
           variationPct: pctChange(agg.posts, prevAgg.posts),
           previousValue: prevAgg.posts,

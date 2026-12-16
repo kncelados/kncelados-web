@@ -231,7 +231,7 @@ const variationText = (reason?: string): string => {
             i
           </span>
         </div>
-        <span class="an-secondary-note">{activeDaysLabel}</span>
+        <span class="an-secondary-note">{postsCard.value.value === null ? "Sin recuento completo" : activeDaysLabel}</span>
       </div>
     )
   }
