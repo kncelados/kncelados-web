@@ -1,0 +1,139 @@
+---
+import Icon from "./Icon.astro";
+import PlatformLogo from "./PlatformLogo.astro";
+import {
+  PLATFORM_FILTER_OPTIONS,
+  type PlatformFilterOption,
+} from "./nav";
+import type {
+  DashboardView,
+  PlatformFilter,
+  PlatformId,
+} from "@/lib/analytics/types";
+
+interface Props {
+  basePath: string;
+  view: Pick<DashboardView, "period" | "platformFilter">;
+  /** When set, the filter is rendered on a platform detail route. */
+  detailPlatform?: PlatformId;
+  extraQuery?: Record<string, string | null | undefined>;
+}
+
+const {
+  basePath,
+  view,
+  detailPlatform,
+  extraQuery,
+} = Astro.props;
+
+const activeFilter: PlatformFilter = detailPlatform ?? view.platformFilter;
+
+const periodParams = (params: URLSearchParams): void => {
+  if (view.period.preset === "custom") {
+    params.set("from", view.period.from);
+    params.set("to", view.period.to);
+  } else {
+    params.set("period", view.period.preset);
+  }
+};
+
+const appendExtras = (params: URLSearchParams): void => {
+  if (!extraQuery) return;
+  for (const [key, value] of Object.entries(extraQuery)) {
+    if (value !== null && value !== undefined && value !== "") {
+      params.set(key, value);
+    }
+  }
+};
+
+const optionHref = (option: PlatformFilterOption): string => {
+  const params = new URLSearchParams();
+  periodParams(params);
+  params.set("platform", option.id);
+  appendExtras(params);
+  if (detailPlatform) {
+    const target =
+      option.id === "all" ? "/analytics" : `/analytics/${option.id}`;
+    return `${target}?${params.toString()}`;
+  }
+  return `${basePath}?${params.toString()}`;
+};
+
+const formAction = detailPlatform
+  ? `/analytics/${detailPlatform}`
+  : basePath;
+---
+
+<div class="an-platform-filter" role="group" aria-label="Filtro de plataforma">
+  <div class="an-platform-desktop">
+    <div class="an-segmented an-segmented--platform">
+      {
+        PLATFORM_FILTER_OPTIONS.map((option) => {
+          const current = option.id === activeFilter;
+          return (
+            <a
+              class:list={["an-seg an-seg--platform", { "is-active": current }]}
+              href={optionHref(option)}
+              aria-current={current ? "true" : undefined}
+            >
+              {option.id !== "all" && (
+                <PlatformLogo platform={option.id} />
+              )}
+              <span>{option.label}</span>
+            </a>
+          );
+        })
+      }
+    </div>
+  </div>
+
+  <form
+    class="an-platform-mobile"
+    method="get"
+    action={formAction}
+    data-platform-form
+    data-detail-platform={detailPlatform ?? ""}
+  >
+    {
+      view.period.preset === "custom" ? (
+        <>
+          <input type="hidden" name="from" value={view.period.from} />
+          <input type="hidden" name="to" value={view.period.to} />
+        </>
+      ) : (
+        <input type="hidden" name="period" value={view.period.preset} />
+      )
+    }
+    {
+      extraQuery &&
+      Object.entries(extraQuery).map(([key, value]) =>
+        value ? (
+          <input type="hidden" name={key} value={value} />
+        ) : null,
+      )
+    }
+    <label class="an-sr-only" for="an-platform-filter-mobile">
+      Plataforma
+    </label>
+    <select
+      class="an-select an-platform-select"
+      id="an-platform-filter-mobile"
+      name="platform"
+      data-platform-select
+    >
+      {
+        PLATFORM_FILTER_OPTIONS.map((option) => (
+          <option value={option.id} selected={option.id === activeFilter}>
+            {option.label}
+          </option>
+        ))
+      }
+    </select>
+    <noscript>
+      <button type="submit" class="an-btn-primary an-platform-apply">
+        <Icon name="chart-bar" size={14} />
+        Aplicar
+      </button>
+    </noscript>
+  </form>
+</div>

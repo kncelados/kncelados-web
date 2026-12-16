@@ -1,20 +1,40 @@
 ---
 import Icon from "./Icon.astro";
 import PlatformLogo from "./PlatformLogo.astro";
-import { formatShare } from "@/lib/analytics/format";
-import { safeJsonForScript } from "@/lib/analytics/ui";
+import { formatDateLong, formatDateTime, formatShare } from "@/lib/analytics/format";
+import {
+  AUDIENCE_STATE_LABELS,
+  classifyAudienceState,
+  safeJsonForScript,
+} from "@/lib/analytics/ui";
 import {
   PLATFORMS,
   type DemographicShare,
   type PlatformDemographics,
+  type PlatformFilter,
   type PlatformId,
+  type PlatformStatus,
 } from "@/lib/analytics/types";
 
 interface Props {
   demographics: Record<PlatformId, PlatformDemographics>;
+  /** Shared platform filter: one platform shows only its own block. */
+  platformFilter?: PlatformFilter;
+  status?: Record<PlatformId, PlatformStatus>;
+  isDemo?: boolean;
+  /** Details expanded by default (used on /analytics/audiencia). */
+  open?: boolean;
+  heading?: string;
 }
 
-const { demographics } = Astro.props;
+const {
+  demographics,
+  platformFilter = "all",
+  status,
+  isDemo,
+  open = false,
+  heading = "Audiencia y demografía",
+} = Astro.props;
 
 const DONUT_COLORS = [
   "#8985FF",
@@ -25,12 +45,17 @@ const DONUT_COLORS = [
   "#A0A8BD",
 ];
 
+const shownPlatforms =
+  platformFilter === "all"
+    ? PLATFORMS
+    : PLATFORMS.filter((platform) => platform.id === platformFilter);
+
 const active =
-  PLATFORMS.find((platform) => demographics[platform.id].available)?.id ??
-  PLATFORMS[0].id;
+  shownPlatforms.find((platform) => demographics[platform.id].available)?.id ??
+  shownPlatforms[0]?.id;
 
 const donutData: Record<string, DemographicShare[]> = {};
-for (const platform of PLATFORMS) {
+for (const platform of shownPlatforms) {
   const entry = demographics[platform.id];
   if (entry.available && entry.gender.length > 1) {
     donutData[platform.id] = entry.gender;
@@ -39,17 +64,52 @@ for (const platform of PLATFORMS) {
 const donutJson = safeJsonForScript(donutData);
 const barWidth = (share: number): string =>
   `${Math.max(0, Math.min(100, share * 100)).toFixed(1)}%`;
+
+const POPULATION_LABELS: Record<
+  NonNullable<PlatformDemographics["population"]>,
+  string
+> = {
+  followers: "Seguidores",
+  viewers: "Espectadores",
+  listeners: "Oyentes",
+};
+
+const populationText = (entry: PlatformDemographics): string => {
+  if (entry.populationLabel && entry.populationLabel.trim() !== "") {
+    return entry.populationLabel;
+  }
+  if (entry.population) return POPULATION_LABELS[entry.population];
+  return "Sin datos (la fuente no indica la población medida)";
+};
+
+const mainAgeBand = (entry: PlatformDemographics): DemographicShare | null => {
+  let best: DemographicShare | null = null;
+  for (const item of entry.age) {
+    if (!best || item.share > best.share) best = item;
+  }
+  return best;
+};
+
+const audState = (platform: PlatformId) => {
+  if (!status || isDemo === undefined) return null;
+  const state = classifyAudienceState(
+    status[platform],
+    demographics[platform],
+    isDemo,
+  );
+  return { id: state, label: AUDIENCE_STATE_LABELS[state] };
+};
 ---
 
-<details class="an-card an-demo" data-demo>
+<details class="an-card an-demo" data-demo open={open}>
   <summary class="an-demo-summary">
-    <h2 class="an-section-title">Audiencia y demografía</h2>
+    <h2 class="an-section-title">{heading}</h2>
     <Icon name="chevron-down" class="an-demo-chevron" size={18} />
   </summary>
   <div class="an-demo-body">
     <div class="an-chips" role="group" aria-label="Plataforma">
       {
-        PLATFORMS.map((platform) => (
+        shownPlatforms.map((platform) => (
           <button
             type="button"
             class:list={["an-chip", { "is-active": platform.id === active }]}
@@ -65,9 +125,11 @@ const barWidth = (share: number): string =>
     </div>
 
     {
-      PLATFORMS.map((platform) => {
+      shownPlatforms.map((platform) => {
         const entry = demographics[platform.id];
         const hasDonut = Boolean(donutData[platform.id]);
+        const state = audState(platform.id);
+        const ageBand = mainAgeBand(entry);
         return (
           <section
             class="an-demo-panel"
@@ -75,35 +137,196 @@ const barWidth = (share: number): string =>
             data-demo-panel={platform.id}
             aria-label={`Demografía de ${platform.name}`}
           >
+            <div class="an-demo-panel-head">
+              <span class="an-demo-platform">
+                <PlatformLogo platform={platform.id} />
+                {platform.name}
+              </span>
+              {state && (
+                <span
+                  class:list={[
+                    "an-audience-state",
+                    `an-audience-state--${state.id}`,
+                  ]}
+                >
+                  {state.label}
+                </span>
+              )}
+            </div>
+
+            <dl class="an-demo-meta">
+              <div>
+                <dt>Fuente</dt>
+                <dd>
+                  {entry.source && entry.source !== "—"
+                    ? entry.source
+                    : "Sin datos"}
+                </dd>
+              </div>
+              <div>
+                <dt>Fecha</dt>
+                <dd>
+                  {entry.updatedAt
+                    ? formatDateTime(entry.updatedAt)
+                    : "Sin datos (la fuente no indica fecha de actualización)"}
+                </dd>
+              </div>
+              <div>
+                <dt>Ventana de la demografía</dt>
+                <dd>
+                  {entry.window
+                    ? `${formatDateLong(entry.window.from)} – ${formatDateLong(entry.window.to)}`
+                    : "Sin datos (la fuente no indica una ventana propia)"}
+                </dd>
+              </div>
+              <div>
+                <dt>Población medida</dt>
+                <dd>{populationText(entry)}</dd>
+              </div>
+            </dl>
+
             {!entry.available ? (
               <div class="an-demo-unavailable">
+                <p class="an-demo-unavailable-title">Sin datos</p>
                 <p>
                   {entry.reason ??
-                    "Sin datos demográficos disponibles para esta plataforma."}
+                    "La fuente no ofrece demografía para esta plataforma."}
                 </p>
               </div>
             ) : (
               <>
-                {entry.spainShare !== null && (
-                  <div class="an-demo-top">
-                    <div class="an-tile">
-                      <span class="an-tile-label">Audiencia en España</span>
-                      <span class="an-tile-value">
-                        {formatShare(entry.spainShare)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
                 {entry.reason && (
                   <p class="an-demo-note">{entry.reason}</p>
                 )}
 
+                <div class="an-demo-top">
+                  <div class="an-tile">
+                    <span class="an-tile-label">Audiencia en España</span>
+                    {entry.spainShare !== null ? (
+                      <span class="an-tile-value">
+                        {formatShare(entry.spainShare)}
+                      </span>
+                    ) : (
+                      <>
+                        <span class="an-tile-value an-tile-value--empty">
+                          Sin datos
+                        </span>
+                        <span class="an-tile-sub">
+                          La fuente no indica el porcentaje en España.
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div class="an-tile">
+                    <span class="an-tile-label">
+                      Franja de edad principal
+                    </span>
+                    {ageBand ? (
+                      <>
+                        <span class="an-tile-value">{ageBand.label}</span>
+                        <span class="an-tile-sub">
+                          {formatShare(ageBand.share)} de la audiencia medida
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span class="an-tile-value an-tile-value--empty">
+                          Sin datos
+                        </span>
+                        <span class="an-tile-sub">
+                          La fuente no desglosa franjas de edad para esta
+                          plataforma.
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
                 <div class="an-demo-grid">
                   <div class="an-demo-block">
-                    <h3 class="an-demo-subtitle">Género</h3>
+                    <h3 class="an-demo-subtitle">Franjas de edad</h3>
+                    {entry.age.length === 0 ? (
+                      <p class="an-empty-inline an-demo-missing">
+                        <strong>Sin datos</strong> · La fuente no facilita
+                        franjas de edad para esta plataforma.
+                      </p>
+                    ) : (
+                      <ul class="an-bar-list">
+                        {entry.age.map((item) => (
+                          <li class="an-bar-row an-bar-row--age">
+                            <span class="an-bar-label">{item.label}</span>
+                            <span
+                              class="an-bar-track"
+                              style={`--w:${barWidth(item.share)}`}
+                            />
+                            <span class="an-bar-value">
+                              {formatShare(item.share)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div class="an-demo-block">
+                    <h3 class="an-demo-subtitle">Países principales</h3>
+                    {entry.countries.length === 0 ? (
+                      <p class="an-empty-inline an-demo-missing">
+                        <strong>Sin datos</strong> · La fuente no facilita
+                        países para esta plataforma.
+                      </p>
+                    ) : (
+                      <ul class="an-bar-list">
+                        {entry.countries.map((item) => (
+                          <li class="an-bar-row an-bar-row--countries">
+                            <span class="an-bar-label">{item.label}</span>
+                            <span
+                              class="an-bar-track"
+                              style={`--w:${barWidth(item.share)}`}
+                            />
+                            <span class="an-bar-value">
+                              {formatShare(item.share)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div class="an-demo-block">
+                    <h3 class="an-demo-subtitle">Ciudades principales</h3>
+                    {entry.cities.length === 0 ? (
+                      <p class="an-empty-inline an-demo-missing">
+                        <strong>Sin datos</strong> · La fuente no facilita
+                        ciudades para esta plataforma.
+                      </p>
+                    ) : (
+                      <ul class="an-bar-list">
+                        {entry.cities.map((item) => (
+                          <li class="an-bar-row an-bar-row--cities">
+                            <span class="an-bar-label">{item.label}</span>
+                            <span
+                              class="an-bar-track"
+                              style={`--w:${barWidth(item.share)}`}
+                            />
+                            <span class="an-bar-value">
+                              {formatShare(item.share)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div class="an-demo-block an-demo-block--secondary">
+                    <h3 class="an-demo-subtitle">
+                      Género <span class="an-demo-secondary-tag">dato secundario</span>
+                    </h3>
                     {entry.gender.length === 0 ? (
-                      <p class="an-empty-inline">Sin desglose disponible</p>
+                      <p class="an-empty-inline an-demo-missing">
+                        <strong>Sin datos</strong> · La fuente no facilita
+                        género para esta plataforma.
+                      </p>
                     ) : hasDonut ? (
                       <div class="an-donut-block">
                         <div class="an-donut-canvas">
@@ -133,64 +356,10 @@ const barWidth = (share: number): string =>
                         {entry.gender.map((item) => (
                           <li class="an-bar-row">
                             <span class="an-bar-label">{item.label}</span>
-                            <span class="an-bar-track" style={`--w:${barWidth(item.share)}`}></span>
-                            <span class="an-bar-value">
-                              {formatShare(item.share)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  <div class="an-demo-block">
-                    <h3 class="an-demo-subtitle">Franjas de edad</h3>
-                    {entry.age.length === 0 ? (
-                      <p class="an-empty-inline">Sin desglose disponible</p>
-                    ) : (
-                      <ul class="an-bar-list">
-                        {entry.age.map((item) => (
-                          <li class="an-bar-row an-bar-row--age">
-                            <span class="an-bar-label">{item.label}</span>
-                            <span class="an-bar-track" style={`--w:${barWidth(item.share)}`}></span>
-                            <span class="an-bar-value">
-                              {formatShare(item.share)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  <div class="an-demo-block">
-                    <h3 class="an-demo-subtitle">Países principales</h3>
-                    {entry.countries.length === 0 ? (
-                      <p class="an-empty-inline">Sin desglose disponible</p>
-                    ) : (
-                      <ul class="an-bar-list">
-                        {entry.countries.map((item) => (
-                          <li class="an-bar-row an-bar-row--countries">
-                            <span class="an-bar-label">{item.label}</span>
-                            <span class="an-bar-track" style={`--w:${barWidth(item.share)}`}></span>
-                            <span class="an-bar-value">
-                              {formatShare(item.share)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  <div class="an-demo-block">
-                    <h3 class="an-demo-subtitle">Ciudades principales</h3>
-                    {entry.cities.length === 0 ? (
-                      <p class="an-empty-inline">Sin desglose disponible</p>
-                    ) : (
-                      <ul class="an-bar-list">
-                        {entry.cities.map((item) => (
-                          <li class="an-bar-row an-bar-row--cities">
-                            <span class="an-bar-label">{item.label}</span>
-                            <span class="an-bar-track" style={`--w:${barWidth(item.share)}`}></span>
+                            <span
+                              class="an-bar-track"
+                              style={`--w:${barWidth(item.share)}`}
+                            />
                             <span class="an-bar-value">
                               {formatShare(item.share)}
                             </span>

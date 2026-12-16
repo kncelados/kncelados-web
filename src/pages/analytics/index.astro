@@ -3,6 +3,8 @@ export const prerender = false;
 
 import AnalyticsLayout from "@/layouts/AnalyticsLayout.astro";
 import PeriodSelector from "@/components/analytics/PeriodSelector.astro";
+import PlatformFilter from "@/components/analytics/PlatformFilter.astro";
+import Icon from "@/components/analytics/Icon.astro";
 import SummaryCards from "@/components/analytics/SummaryCards.astro";
 import PlatformTable from "@/components/analytics/PlatformTable.astro";
 import OverviewCharts from "@/components/analytics/OverviewCharts.astro";
@@ -10,41 +12,84 @@ import TopPosts from "@/components/analytics/TopPosts.astro";
 import Demographics from "@/components/analytics/Demographics.astro";
 import FooterNotes from "@/components/analytics/FooterNotes.astro";
 import { getDashboardView } from "@/lib/analytics/index";
-import { safeJsonForScript } from "@/lib/analytics/ui";
+import { formatUpdatedLabel } from "@/lib/analytics/format";
+import { buildReportData, safeJsonForScript } from "@/lib/analytics/ui";
 
 const view = await getDashboardView(Astro.url.searchParams);
-const subtitle = `${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
+const updatedLabel = formatUpdatedLabel(view.updatedAt, view.today);
+const updatedText = view.updatedAt ? `Actualizado ${updatedLabel}` : updatedLabel;
+const subtitle = [
+  view.periodLabel,
+  updatedText,
+  view.isDemo ? "Datos de ejemplo" : null,
+]
+  .filter(Boolean)
+  .join(" · ");
+const visiblePosts =
+  view.platformFilter === "all"
+    ? view.posts
+    : view.posts.filter((post) => post.platform === view.platformFilter);
 const chartData = safeJsonForScript({
   followers: view.charts.followers,
   views: view.charts.views,
+  report: buildReportData(view),
+  platformFilter: view.platformFilter,
 });
 ---
 
 <AnalyticsLayout
   title="Resumen de redes · Analítica · KNCELADOS"
   view={view}
+  active="resumen"
 >
-  <div class="an-page-head">
-    <div class="an-page-head-left">
-      <h1 class="an-title">Resumen de redes</h1>
-      <p class="an-subtitle">{subtitle}</p>
-    </div>
+  <Fragment slot="toolbar">
     <PeriodSelector
       period={view.period}
       basePath="/analytics"
       today={view.today}
+      platformFilter={view.platformFilter}
     />
-  </div>
+    <PlatformFilter
+      basePath="/analytics"
+      view={view}
+    />
+    <button
+      type="button"
+      class="an-btn-export"
+      data-export-report
+      aria-label="Exportar Reporte"
+    >
+      <Icon name="download" size={15} />
+      <span>Exportar Reporte</span>
+    </button>
+  </Fragment>
 
-  <SummaryCards cards={view.summary} />
+  <Fragment slot="head">
+    <div class="an-page-head-left">
+      <h1 class="an-title">Resumen de redes</h1>
+      <p class="an-subtitle">{subtitle}</p>
+    </div>
+  </Fragment>
+
+  <SummaryCards
+    cards={view.summary}
+    platforms={view.platforms}
+    posts={visiblePosts}
+    periodDays={view.period.days}
+  />
 
   <PlatformTable view={view} />
 
-  <OverviewCharts charts={view.charts} />
+  <OverviewCharts charts={view.charts} platformFilter={view.platformFilter} />
 
-  <TopPosts posts={view.posts} />
+  <TopPosts posts={visiblePosts} platformFilter={view.platformFilter} />
 
-  <Demographics demographics={view.demographics} />
+  <Demographics
+    demographics={view.demographics}
+    platformFilter={view.platformFilter}
+    status={view.status}
+    isDemo={view.isDemo}
+  />
 
   <FooterNotes notes={view.notes} isDemo={view.isDemo} />
 

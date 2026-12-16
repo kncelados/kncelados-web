@@ -1,0 +1,79 @@
+---
+export const prerender = false;
+
+import AnalyticsLayout from "@/layouts/AnalyticsLayout.astro";
+import PeriodSelector from "@/components/analytics/PeriodSelector.astro";
+import PlatformFilter from "@/components/analytics/PlatformFilter.astro";
+import ClipsPanel from "@/components/analytics/ClipsPanel.astro";
+import EpisodesPanel from "@/components/analytics/EpisodesPanel.astro";
+import { buildClipsView, buildEpisodesView } from "@/lib/analytics/content";
+import { getDashboardView } from "@/lib/analytics/index";
+import { filtersQuery } from "@/components/analytics/nav";
+
+const view = await getDashboardView(Astro.url.searchParams);
+const vistaParam = Astro.url.searchParams.get("vista");
+const vista = vistaParam === "episodes" ? "episodes" : "clips";
+const clipsView = buildClipsView(view.posts, view.platformFilter);
+const episodesView = buildEpisodesView(view.posts, view.platformFilter);
+const subtitle = `${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
+
+const tabHref = (target: "clips" | "episodes"): string =>
+  `/analytics/contenido?${filtersQuery(view, { vista: target })}`;
+---
+
+<AnalyticsLayout
+  title="Contenido · Analítica · KNCELADOS"
+  view={view}
+  active="contenido"
+>
+  <Fragment slot="toolbar">
+    <PeriodSelector
+      period={view.period}
+      basePath="/analytics/contenido"
+      today={view.today}
+      platformFilter={view.platformFilter}
+      extraQuery={{ vista }}
+    />
+    <PlatformFilter
+      basePath="/analytics/contenido"
+      view={view}
+      extraQuery={{ vista }}
+    />
+  </Fragment>
+
+  <Fragment slot="head">
+    <div class="an-page-head-left">
+      <h1 class="an-title">Contenido</h1>
+      <p class="an-subtitle">{subtitle}</p>
+    </div>
+  </Fragment>
+
+  <nav class="an-tabs" aria-label="Vistas de contenido" role="tablist">
+    <a
+      class:list={["an-tab", { "is-active": vista === "clips" }]}
+      href={tabHref("clips")}
+      role="tab"
+      aria-selected={vista === "clips" ? "true" : "false"}
+      aria-current={vista === "clips" ? "page" : undefined}
+    >
+      Clips
+    </a>
+    <a
+      class:list={["an-tab", { "is-active": vista === "episodes" }]}
+      href={tabHref("episodes")}
+      role="tab"
+      aria-selected={vista === "episodes" ? "true" : "false"}
+      aria-current={vista === "episodes" ? "page" : undefined}
+    >
+      Episodios
+    </a>
+  </nav>
+
+  {
+    vista === "clips" ? (
+      <ClipsPanel clips={clipsView} />
+    ) : (
+      <EpisodesPanel episodes={episodesView} />
+    )
+  }
+</AnalyticsLayout>

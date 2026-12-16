@@ -1,41 +1,123 @@
 ---
-import { buildSparklineGeometry } from "@/lib/analytics/ui";
+import { buildSparklineBars, buildSparklineGeometry } from "@/lib/analytics/ui";
 
 interface Props {
   values: number[];
   color: string;
   id: string;
+  /** `area`: line + gradient area; `bars`: equalizer columns; `wave`: audio-style area wave. */
+  variant?: "area" | "bars" | "wave";
+  /** Highlights the last point of the line with a dot. */
+  marker?: boolean;
+  class?: string;
+  width?: number;
+  height?: number;
 }
 
-const { values, color, id } = Astro.props;
-const geometry = buildSparklineGeometry(values);
+const {
+  values,
+  color,
+  id,
+  variant = "area",
+  marker = false,
+  class: className,
+  width = 150,
+  height = 44,
+} = Astro.props;
+
+const geometry = buildSparklineGeometry(values, width, height);
+const bars = variant === "bars" ? buildSparklineBars(values, width, height) : [];
+const lastPoint = geometry ? geometry.points[geometry.points.length - 1] : null;
+const hasChart = variant === "bars" ? bars.length > 0 : geometry !== null;
+const showDot = (marker || variant === "wave") && lastPoint !== null;
 ---
 
 {
-  geometry && (
+  hasChart && variant === "bars" && (
     <svg
-      class="an-spark"
-      viewBox="0 0 150 44"
+      class:list={["an-spark", "an-spark--bars", className]}
+      viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
       aria-hidden="true"
       focusable="false"
     >
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color={color} stop-opacity="0.22" />
-          <stop offset="100%" stop-color={color} stop-opacity="0" />
+          <stop offset="0%" stop-color={color} stop-opacity="0.95" />
+          <stop offset="100%" stop-color={color} stop-opacity="0.28" />
         </linearGradient>
       </defs>
+      {bars.map((bar) => (
+        <rect
+          x={bar.x}
+          y={bar.y}
+          width={bar.width}
+          height={bar.height}
+          rx="1.5"
+          fill={`url(#${id})`}
+        />
+      ))}
+    </svg>
+  )
+}
+
+{
+  hasChart && (variant === "area" || variant === "wave") && geometry && (
+    <svg
+      class:list={["an-spark", variant === "wave" && "an-spark--wave", className]}
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop
+            offset="0%"
+            stop-color={color}
+            stop-opacity={variant === "wave" ? 0.28 : 0.32}
+          />
+          <stop
+            offset="100%"
+            stop-color={color}
+            stop-opacity={variant === "wave" ? 0.02 : 0}
+          />
+        </linearGradient>
+      </defs>
+      {variant === "wave" && (
+        <line
+          x1="0"
+          y1={height / 2}
+          x2={width}
+          y2={height / 2}
+          stroke={color}
+          stroke-opacity="0.18"
+          stroke-width="1"
+          stroke-dasharray="3 4"
+        />
+      )}
       <path d={geometry.areaPath} fill={`url(#${id})`} />
       <path
         d={geometry.linePath}
         fill="none"
         stroke={color}
-        stroke-width="2"
+        stroke-width={variant === "wave" ? 2.6 : 2}
         stroke-linecap="round"
         stroke-linejoin="round"
         vector-effect="non-scaling-stroke"
       />
+      {showDot && lastPoint && (
+        <circle
+          class="an-spark-dot"
+          cx={lastPoint.x}
+          cy={lastPoint.y}
+          r="3.5"
+          fill={color}
+          stroke="#101426"
+          stroke-width="1.5"
+          vector-effect="non-scaling-stroke"
+        />
+      )}
     </svg>
   )
 }

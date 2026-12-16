@@ -1,80 +1,238 @@
 ---
 import Icon from "./Icon.astro";
+import PlatformLogo from "./PlatformLogo.astro";
 import Sparkline from "./Sparkline.astro";
 import {
   formatInteger,
   formatMetric,
   formatVariation,
 } from "@/lib/analytics/format";
-import { variationTone } from "@/lib/analytics/ui";
-import type { SummaryCardView } from "@/lib/analytics/types";
+import {
+  activeDayCount,
+  buildSparklineBars,
+  buildSparklineGeometry,
+  variationTone,
+} from "@/lib/analytics/ui";
+import type {
+  PlatformRowView,
+  PostRecord,
+  SummaryCardId,
+  SummaryCardView,
+} from "@/lib/analytics/types";
 
 interface Props {
   cards: SummaryCardView[];
+  platforms: PlatformRowView[];
+  posts: PostRecord[];
+  periodDays: number;
 }
 
-const { cards } = Astro.props;
+const { cards, platforms, posts, periodDays } = Astro.props;
+
+const PRIMARY_ORDER: readonly SummaryCardId[] = [
+  "followers",
+  "newFollowers",
+  "views",
+  "podcastPlays",
+];
+
+const primaryCards = PRIMARY_ORDER.map((id) =>
+  cards.find((card) => card.id === id),
+).filter(
+  (card): card is SummaryCardView =>
+    card !== undefined && card.tier !== "secondary",
+);
+
+const postsCard = cards.find((card) => card.id === "posts") ?? null;
+
+/* Platform indicators under "Crecimiento neto": platforms with the highest
+   follower growth in the period (only platforms with data). */
+const growthLeaders = platforms
+  .filter((row) => row.growthPct !== null && Number.isFinite(row.growthPct))
+  .slice()
+  .sort((a, b) => (b.growthPct ?? 0) - (a.growthPct ?? 0))
+  .slice(0, 3);
+
+/* Footnote of "Comunidad": platform with the largest base among those shown. */
+const followerLeader = platforms
+  .filter((row) => row.followers.value !== null)
+  .slice()
+  .sort((a, b) => (b.followers.value ?? 0) - (a.followers.value ?? 0))[0];
+
+const activeDays = activeDayCount(posts);
+const activeDaysLabel = `Días con publicaciones: ${formatInteger(activeDays)} de ${formatInteger(periodDays)}`;
+
+const hasChart = (card: SummaryCardView): boolean => {
+  if (card.id === "views") {
+    return buildSparklineBars(card.sparkline.values).length > 0;
+  }
+  return buildSparklineGeometry(card.sparkline.values) !== null;
+};
+
+const variationText = (reason?: string): string => {
+  if (!reason) return "Sin comparativa";
+  const suffix = reason.replace(/^Sin comparativa:?\s*/i, "").trim();
+  return suffix ? `Sin comparativa · ${suffix}` : "Sin comparativa";
+};
 ---
 
-<section class="an-cards" aria-label="Resumen del periodo">
-  {
-    cards.map((card) => {
-      const tone = variationTone(card.value.variationPct);
-      return (
-        <article class="an-card an-stat">
-          <div class="an-stat-head">
-            <p class="an-stat-label">{card.label}</p>
-            <span
-              class="an-tip"
-              tabindex="0"
-              role="note"
-              data-tip={card.value.note}
-              aria-label={card.value.note}
-            >
-              i
-            </span>
-          </div>
-          <p class="an-stat-value">
-            {formatMetric(card.format, card.value.value)}
-          </p>
-          {card.secondary && (
-            <p class="an-stat-secondary">
-              <span>
-                {card.secondary.label}:{" "}
-                {card.secondary.value === null
-                  ? "—"
-                  : formatInteger(card.secondary.value)}
-              </span>
+<section class="an-summary" aria-label="Resumen del periodo">
+  <div class="an-cards">
+    {
+      primaryCards.map((card) => {
+        const tone = variationTone(card.value.variationPct);
+        const chartAvailable = hasChart(card);
+        const variant =
+          card.id === "views"
+            ? "bars"
+            : card.id === "podcastPlays"
+              ? "wave"
+              : "area";
+        return (
+          <article
+            class:list={["an-card", "an-stat", `an-stat--${card.id}`]}
+            data-summary-card={card.id}
+          >
+            <div class="an-stat-head">
+              <p class="an-stat-label">{card.label}</p>
               <span
                 class="an-tip"
                 tabindex="0"
                 role="note"
-                data-tip={card.secondary.note}
-                aria-label={card.secondary.note}
+                data-tip={card.value.note}
+                aria-label={card.value.note}
               >
                 i
               </span>
-            </p>
-          )}
-          <div class="an-stat-foot">
-            {card.value.variationPct !== null ? (
-              <span class:list={["an-pill", `an-pill--${tone}`]}>
-                {tone !== "flat" && tone !== "none" && (
-                  <Icon name="trend" class="an-pill-arrow" size={12} />
-                )}
-                {formatVariation(card.value.variationPct)}
-              </span>
+            </div>
+
+            <div class="an-stat-top">
+              <p class="an-stat-value">
+                {formatMetric(card.format, card.value.value)}
+              </p>
+              {card.value.variationPct !== null ? (
+                <span class:list={["an-pill", `an-pill--${tone}`]}>
+                  {tone !== "flat" && tone !== "none" && (
+                    <Icon name="trend" class="an-pill-arrow" size={12} />
+                  )}
+                  {formatVariation(card.value.variationPct)}
+                </span>
+              ) : (
+                <span
+                  class:list={[
+                    "an-no-compare",
+                    { "an-variation-reason": Boolean(card.value.variationReason) },
+                  ]}
+                >
+                  {variationText(card.value.variationReason)}
+                </span>
+              )}
+            </div>
+
+            {card.value.value === null || !chartAvailable ? (
+              <div class="an-stat-visual">
+                <p class="an-empty-inline">Sin datos para este periodo</p>
+              </div>
             ) : (
-              <span class="an-no-compare">Sin comparativa</span>
+              <div class="an-stat-visual">
+                <Sparkline
+                  values={card.sparkline.values}
+                  color={card.sparkline.color}
+                  id={`an-spark-${card.id}`}
+                  variant={variant}
+                  marker={card.id === "followers"}
+                  class="an-spark--kpi"
+                  width={220}
+                  height={card.id === "views" ? 56 : 64}
+                />
+              </div>
             )}
-            <Sparkline
-              values={card.sparkline.values}
-              color={card.sparkline.color}
-              id={`an-spark-${card.id}`}
-            />
-          </div>
-        </article>
-      );
-    })
+
+            <div class="an-stat-foot">
+              {card.id === "followers" ? (
+                <div class="an-stat-notes">
+                  <p class="an-stat-note">
+                    Suma seguidores y suscriptores de las plataformas con
+                    datos; no equivale a personas únicas.
+                  </p>
+                  {followerLeader && (
+                    <p class="an-stat-note">
+                      Mayor volumen: {followerLeader.name} (
+                      {formatInteger(followerLeader.followers.value ?? 0)})
+                    </p>
+                  )}
+                </div>
+              ) : card.id === "newFollowers" && growthLeaders.length > 0 ? (
+                <div
+                  class="an-stat-platforms"
+                  aria-label="Plataformas con mayor crecimiento"
+                >
+                  {growthLeaders.map((row) => {
+                    const label = `${row.name}: ${formatVariation(row.growthPct)}`;
+                    return (
+                      <span class="an-mini-platform" title={label}>
+                        <PlatformLogo platform={row.platform} />
+                        <span class="an-sr-only">{label}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : card.id === "views" ? (
+                <p class="an-stat-note">
+                  No incluye las escuchas de audio de Spotify
+                </p>
+              ) : card.id === "podcastPlays" ? (
+                <p class="an-stat-note">
+                  Escuchas de audio de Spotify; no se mezclan con vistas de
+                  vídeo
+                </p>
+              ) : null}
+            </div>
+          </article>
+        );
+      })
+    }
+  </div>
+
+  {
+    postsCard && (
+      <div class="an-secondary-strip" data-secondary-card="posts">
+        <div class="an-secondary-main">
+          <span class="an-secondary-label">{postsCard.label}</span>
+          <span class="an-secondary-value">
+            {formatMetric(postsCard.format, postsCard.value.value)}
+          </span>
+          {postsCard.value.variationPct !== null ? (
+            <span
+              class:list={[
+                "an-pill",
+                `an-pill--${variationTone(postsCard.value.variationPct)}`,
+              ]}
+            >
+              {formatVariation(postsCard.value.variationPct)}
+            </span>
+          ) : (
+            <span
+              class:list={[
+                "an-no-compare",
+                { "an-variation-reason": Boolean(postsCard.value.variationReason) },
+              ]}
+            >
+              {variationText(postsCard.value.variationReason)}
+            </span>
+          )}
+          <span
+            class="an-tip"
+            tabindex="0"
+            role="note"
+            data-tip={postsCard.value.note}
+            aria-label={postsCard.value.note}
+          >
+            i
+          </span>
+        </div>
+        <span class="an-secondary-note">{activeDaysLabel}</span>
+      </div>
+    )
   }
 </section>

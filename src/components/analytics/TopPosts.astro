@@ -1,13 +1,20 @@
 ---
 import PostRow from "./PostRow.astro";
-import { PLATFORMS, type PostRecord } from "@/lib/analytics/types";
+import { PLATFORMS, type PlatformFilter, type PostRecord } from "@/lib/analytics/types";
 
 interface Props {
   posts: PostRecord[];
+  platformFilter?: PlatformFilter;
 }
 
-const { posts } = Astro.props;
-const INITIAL = 5;
+const { posts, platformFilter = "all" } = Astro.props;
+const showPlatformSelect = platformFilter === "all";
+const platformOptions = PLATFORMS.filter(
+  (platform) =>
+    platformFilter === "all" ||
+    posts.some((post) => post.platform === platform.id),
+);
+const INITIAL = 4;
 const hasPosts = posts.length > 0;
 const showMore = posts.length > INITIAL;
 ---
@@ -20,19 +27,23 @@ const showMore = posts.length > INITIAL;
     {
       hasPosts && (
         <div class="an-posts-controls">
-          <label class="an-sr-only" for="posts-platform-filter">
-            Filtrar por plataforma
-          </label>
-          <select
-            class="an-select"
-            id="posts-platform-filter"
-            data-posts-filter
-          >
-            <option value="all">Todas</option>
-            {PLATFORMS.map((platform) => (
-              <option value={platform.id}>{platform.name}</option>
-            ))}
-          </select>
+          {showPlatformSelect && (
+            <>
+              <label class="an-sr-only" for="posts-platform-filter">
+                Filtrar por plataforma
+              </label>
+              <select
+                class="an-select"
+                id="posts-platform-filter"
+                data-posts-filter
+              >
+                <option value="all">Todas</option>
+                {platformOptions.map((platform) => (
+                  <option value={platform.id}>{platform.name}</option>
+                ))}
+              </select>
+            </>
+          )}
           <label class="an-sr-only" for="posts-sort">
             Ordenar publicaciones
           </label>

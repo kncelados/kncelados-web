@@ -1,14 +1,16 @@
 # Analytics Fase 4 — variables de entorno, colectores diarios y cron
 
 > Guía operativa de la **Fase 4 (T14/T15)**: colectores diarios de Meta
-> (Instagram + Facebook) y YouTube, y endpoint de cron que los ejecuta y escribe
-> en Supabase. Los nombres de variable de este documento son los **definitivos**.
-> La auditoría de capacidades y límites reales de cada API está en
-> `docs/research/analytics-integraciones.md`; la guía general del dashboard, en
-> `docs/analytics.md`.
+> (Instagram + Facebook), YouTube y TikTok, y endpoint de cron que los ejecuta y
+> escribe en Supabase. Los nombres de variable de este documento son los
+> **definitivos**. La auditoría de capacidades y límites reales de cada API está
+> en `docs/research/analytics-integraciones.md`; la guía general del dashboard,
+> en `docs/analytics.md`.
 >
-> TikTok y Spotify **no** forman parte de esta entrega: TikTok queda pendiente
-> de su Business Accounts API y Spotify es solo importación manual por CSV.
+> El colector de **TikTok** está implementado en código y cubierto por tests con
+> fixtures, pero sigue pendiente la aprobación de la app y las credenciales
+> reales. **Spotify** no forma parte de esta entrega: es solo importación manual
+> por CSV.
 
 ## 1. Variables de entorno
 
@@ -68,6 +70,26 @@ explícito y el cron responde `500`. El cliente Supabase solo se usa a través d
 - `GOOGLE_REFRESH_TOKEN` debe ser el token de refresco de la cuenta de Google
   propietaria del canal; si se revoca, el estado de YouTube pasa a `error`.
 
+### TikTok (Business Accounts API v1.3)
+
+| Variable | Contenido |
+|---|---|
+| `TIKTOK_CLIENT_KEY` | Client key de la app de TikTok for Business |
+| `TIKTOK_CLIENT_SECRET` | Client secret de la app (nunca se registra en logs) |
+| `TIKTOK_REFRESH_TOKEN` | Opcional: refresh token de larga duración; si falta se usa `grant_type=client_credentials` |
+
+- **Configuración**: TikTok se considera configurado cuando están
+  `TIKTOK_CLIENT_KEY` y `TIKTOK_CLIENT_SECRET`; sin ellas (o sin la aprobación de
+  la app) queda `not-connected` con el mensaje genérico de integración no
+  configurada.
+- **Token**: `POST https://business-api.tiktok.com/open_api/v1.3/oauth2/token/`
+  con JSON `app_id`, `secret` y `grant_type` (`client_credentials` o
+  `refresh_token`) + `refresh_token` si existe. El `access_token` se cachea en
+  memoria por proceso (margen de 60 s), viaja en la cabecera `Access-Token` y
+  nunca se persiste ni se registra.
+- **Endpoints**: `GET /user/info/` (`fields=follower_count,likes_count,video_count`)
+  y `GET /video/list/` paginado (`fields` con `item_id,title,view_count,like_count,comment_count,share_count,create_time,cover_image_url,share_url`).
+
 ### Cron
 
 | Variable | Contenido |
@@ -111,7 +133,8 @@ Ejemplo de `CollectReport`:
   "platform": {
     "instagram": { "state": "ok", "daysWritten": 4 },
     "facebook": { "state": "ok", "daysWritten": 4 },
-    "youtube": { "state": "ok", "daysWritten": 4 }
+    "youtube": { "state": "ok", "daysWritten": 4 },
+    "tiktok": { "state": "ok", "daysWritten": 4 }
   }
 }
 ```
@@ -134,7 +157,7 @@ cabecera `Authorization: Bearer <CRON_SECRET>`; la configuración de
 
 ## 3. Qué hace cada ejecución (`collect.ts`)
 
-Orden por familia: Meta (Instagram, Facebook) y después YouTube. Cada
+Orden por familia: Meta (Instagram, Facebook), YouTube y TikTok. Cada
 plataforma está **aislada**: un fallo se registra como `state: "error"` con su
 mensaje, conserva el `lastUpdated` del último éxito y **no** aborta las demás.
 
@@ -409,6 +432,39 @@ Data API v3 y YouTube Analytics API v2:
   completa gasta ~25: 1 `channels` + ~6 `playlistItems` + ~5 `videos`); la
   cuota de Analytics API conviene comprobarla en el proyecto (ver auditoría).
 
+## 6 bis. Supuestos y decisiones de integridad (TikTok)
+
+- **Sin verificación contra cuenta real**: no hay credenciales todavía; los
+  endpoints y formas de respuesta se implementaron según la documentación de la
+  Business Accounts API v1.3 y se cubren con fixtures. Al conectar credenciales
+  hay que verificar los nombres exactos de los campos devueltos.
+- **Seguidores**: `follower_count` de `user/info` se guarda **solo como
+  instantánea del día de hoy**. No se rellena una serie histórica hacia atrás:
+  los días anteriores quedan `null` y el estado incluye la nota de instantánea.
+- **Sin serie diaria de visualizaciones**: `daily[].views` siempre es `null`.
+  Los acumulados por vídeo (`view_count`) se guardan en `analytics_posts` y se
+  suman para las ventanas de periodo (vídeos publicados dentro de la ventana),
+  pero **nunca** se reparten por días.
+- **Publicaciones**: `video/list` se pagina con `cursor`/`has_more` (20 por
+  página, tope de 20 páginas con nota de truncado). Cada vídeo se mapea a
+  `StoredPostRow` con `type: "short"`, `publishedAt` derivado de `create_time`
+  en Europe/Madrid, contadores `view_count`/`like_count`/`comment_count`/`share_count`
+  (`null` si faltan), miniatura `cover_image_url` y URL `share_url`; solo se
+  guardan los de los últimos 90 días. `engagementRate = (likes + comments + shares) / views × 100`.
+- **Alcance**: `periodReach.reach` siempre `null`; TikTok solo expone alcance
+  por vídeo y sumarlo duplicaría usuarios.
+- **Extras de periodo**: se escriben `views`, `likes`, `comments`, `shares` y
+  `engagementRate` sumando los acumulados por vídeo publicados en cada ventana
+  7/30/90; `profileVisits`, `avgWatchTime` y `completionRate` se guardan `null`
+  porque requieren endpoints de insights no consultados en esta colecta.
+- **Fallos parciales**: si `user/info` o `video/list` falla pero el otro
+  responde, se conserva la colección parcial y la nota de estado contiene
+  «Recolecta parcial: …». El vocabulario de `IntegrationState` no tiene estado
+  `partial`, así que el estado queda `ok` con ese mensaje; un fallo de
+  autenticación o de ambas llamadas lanza error y queda `error`.
+- **HTTP**: un único reintento con espera creciente en `429`/`5xx` mediante el
+  helper compartido; `401`/`403` no se reintentan y limpian la caché de token.
+
 ## 7. Comprobaciones y pruebas
 
 - `bun test` cubre los proveedores con `fetch` simulado (sin red): parseo de
@@ -422,7 +478,11 @@ Data API v3 y YouTube Analytics API v2:
   ISO-8601 y umbral de 180 s; troceado de ventanas de 30 días y backfill de
   90 días de Instagram,
   guardia de semántica de ventana (`total_value` idéntico en todas las ventanas
-  → `null` + nota), demografía por dimensión con recuentos absolutos; `collect.ts`
+  → `null` + nota), demografía por dimensión con recuentos absolutos; TikTok
+  (configuración ausente sin red, `client_credentials`/`refresh_token`, caché de
+  token, `user/info`, paginación de `video/list`, fechas Europe/Madrid, nulos
+  preservados, extras de periodo, fallos parciales, 401 sin reintento y
+  429/5xx con un único reintento); `collect.ts`
   (aislamiento, ventana `since` con backfill de 90 días en la primera colecta,
   secuencia de escrituras con store espía, reporte y `not-connected`); y el
   endpoint de cron (503/401/409/200/500, cabecera `Cache-Control: no-store`).
@@ -435,7 +495,13 @@ Data API v3 y YouTube Analytics API v2:
 
 ## 8. Pendiente / fuera de alcance
 
-- TikTok (Business Accounts API con revisión de app) y Spotify (CSV manual).
+- **TikTok**: colector implementado, pero pendiente de aprobación de la app y
+  credenciales reales (`TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET`). Métricas
+  pendientes de endpoints de insights adicionales: visitas al perfil, tiempo
+  medio de visualización, porcentaje de finalización, demografía y series
+  diarias históricas si la API las ofrece; verificar los campos reales al
+  conectar.
+- Spotify (CSV manual).
 - Job programado de la Reporting API de YouTube para impresiones y CTR.
 - Demografía por país de YouTube: la Analytics API rechaza
   `dimensions=country` (400), así que no hay países ni porcentaje de audiencia

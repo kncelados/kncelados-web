@@ -172,9 +172,9 @@ export const TIKTOK_METRICS: PlatformMetricSpec[] = [
     format: "integer",
     derived: "followers",
     state: "partial",
-    note: "Seguidores al cierre del periodo, a partir de la serie diaria (Business Accounts API: followers_count diario; la Display API solo devuelve el total actual).",
+    note: "Seguidores de la instantánea de hoy (follower_count de user/info de la Business Accounts API); la API no expone serie histórica diaria en esta colecta y los días anteriores quedan null.",
     unavailableReason:
-      "La Display API solo devuelve el total actual de seguidores; la serie diaria requiere la Business Accounts API o nuestras capturas.",
+      "Solo hay instantánea del total actual de seguidores; no hay serie histórica diaria de seguidores.",
   },
   {
     id: "growthPct",
@@ -182,7 +182,9 @@ export const TIKTOK_METRICS: PlatformMetricSpec[] = [
     format: "percentPoints",
     derived: "growthPct",
     state: "partial",
-    note: "Variación porcentual de seguidores frente al cierre del periodo anterior; el dato diario de altas y bajas procede de la Business Accounts API.",
+    note: "Variación porcentual de seguidores frente al cierre del periodo anterior; requiere una serie histórica diaria de seguidores, no disponible en esta colecta.",
+    unavailableReason:
+      "Sin serie histórica diaria de seguidores; el crecimiento queda sin calcular y se muestra —.",
   },
   {
     id: "views",
@@ -190,57 +192,57 @@ export const TIKTOK_METRICS: PlatformMetricSpec[] = [
     format: "integer",
     derived: "views",
     state: "partial",
-    note: "Visualizaciones de los vídeos publicados en el periodo (video_views diario de la Business Accounts API o acumulados por vídeo).",
+    note: "Visualizaciones de los vídeos publicados en el periodo (suma de view_count por vídeo de la Business Accounts API; la serie diaria no está disponible y queda null).",
     unavailableReason:
-      "La Display API solo devuelve el acumulado por vídeo; el dato diario requiere la Business Accounts API o nuestras capturas.",
+      "La API no expone serie diaria de visualizaciones; el dato de periodo procede de los acumulados por vídeo y la serie diaria queda null.",
   },
   {
     id: "profileVisits",
     label: "Visitas al perfil",
     format: "integer",
     state: "partial",
-    note: "Visitas al perfil de TikTok en el periodo (profile_views diario de la Business Accounts API).",
+    note: "Visitas al perfil de TikTok en el periodo (profile_views de la Business Accounts API; endpoint de insights no implementado en esta colecta).",
     unavailableReason:
-      "La Display API de TikTok no expone visitas al perfil; requiere cuenta TikTok for Business con acceso a la Business Accounts API.",
+      "No expuesto por user/info ni video/list; requiere el endpoint de insights de la Business Accounts API.",
   },
   {
     id: "likes",
     label: "Me gusta",
     format: "integer",
     state: "partial",
-    note: "Me gusta de los vídeos del periodo (Business Accounts API o acumulados por vídeo de la Display API).",
+    note: "Me gusta de los vídeos publicados en el periodo (suma de like_count por vídeo de la Business Accounts API).",
   },
   {
     id: "comments",
     label: "Comentarios",
     format: "integer",
     state: "partial",
-    note: "Comentarios de los vídeos del periodo (Business Accounts API o acumulados por vídeo de la Display API).",
+    note: "Comentarios de los vídeos publicados en el periodo (suma de comment_count por vídeo de la Business Accounts API).",
   },
   {
     id: "shares",
     label: "Compartidos",
     format: "integer",
     state: "partial",
-    note: "Compartidos de los vídeos del periodo (Business Accounts API o acumulados por vídeo de la Display API).",
+    note: "Compartidos de los vídeos publicados en el periodo (suma de share_count por vídeo de la Business Accounts API).",
   },
   {
     id: "avgWatchTime",
     label: "Tiempo medio de visualización",
     format: "seconds",
     state: "partial",
-    note: "Tiempo medio de visualización por vídeo (average_time_watched de la Business Accounts API).",
+    note: "Tiempo medio de visualización por vídeo (average_time_watched de la Business Accounts API; endpoint de insights no implementado en esta colecta).",
     unavailableReason:
-      "Solo disponible en la Business Accounts API de TikTok (cuenta TikTok for Business y formulario de acceso).",
+      "Solo disponible en los endpoints de insights por vídeo de la Business Accounts API, no consultados en esta colecta.",
   },
   {
     id: "completionRate",
     label: "Porcentaje de finalización",
     format: "percent",
     state: "partial",
-    note: "Porcentaje medio del vídeo visualizado (full_video_watched_rate de la Business Accounts API).",
+    note: "Porcentaje medio del vídeo visualizado (full_video_watched_rate de la Business Accounts API; endpoint de insights no implementado en esta colecta).",
     unavailableReason:
-      "Solo disponible en la Business Accounts API de TikTok (cuenta TikTok for Business y formulario de acceso).",
+      "Solo disponible en los endpoints de insights por vídeo de la Business Accounts API, no consultados en esta colecta.",
   },
   {
     id: "engagementRate",
@@ -248,7 +250,7 @@ export const TIKTOK_METRICS: PlatformMetricSpec[] = [
     format: "percent",
     group: "Engagement",
     state: "partial",
-    note: "Me gusta + comentarios + compartidos dividido entre visualizaciones. Cálculo propio.",
+    note: "Me gusta + comentarios + compartidos dividido entre visualizaciones (suma de los acumulados por vídeo publicados en el periodo). Cálculo propio.",
   },
 ];
 

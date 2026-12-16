@@ -19,6 +19,7 @@ import {
   PointElement,
   Tooltip,
   type ChartConfiguration,
+  type Plugin,
   type ScriptableContext,
   type TooltipItem,
 } from "chart.js";
@@ -29,6 +30,7 @@ import {
   formatInteger,
   formatShare,
 } from "../lib/analytics/format";
+import { buildReportCsv, type ReportCsvData } from "../lib/analytics/ui";
 
 Chart.register(
   ArcElement,
@@ -52,6 +54,7 @@ const CHART_PRIMARY = "#8985FF";
 const CHART_PRIMARY_HOVER = "#A5A2FF";
 const TOOLTIP_BG = "#0B0E1C";
 const TOOLTIP_BORDER = "#252B40";
+const CARD_BG = "#101426";
 const DONUT_COLORS = [
   "#8985FF",
   "#38BDF8",
@@ -86,6 +89,7 @@ interface ChartDataPayload {
     unit: string;
     series: ChartSeriesData;
   };
+  report?: ReportCsvData;
 }
 
 interface DemographicSlice {
@@ -198,6 +202,43 @@ function yScaleOptions(beginAtZero: boolean) {
   };
 }
 
+/** Reference line at the mean of the drawn bars ("Media"). */
+const averageLinePlugin: Plugin<"bar"> = {
+  id: "anAverageLine",
+  afterDatasetsDraw(chart) {
+    const { ctx, chartArea, data } = chart;
+    if (!chartArea) return;
+    const dataset = data.datasets[0];
+    if (!dataset) return;
+    const values = (dataset.data as (number | null)[]).filter(
+      (value): value is number =>
+        typeof value === "number" && Number.isFinite(value),
+    );
+    if (values.length === 0) return;
+    const average =
+      values.reduce((total, value) => total + value, 0) / values.length;
+    const y = chart.scales.y.getPixelForValue(average);
+    if (!Number.isFinite(y) || y < chartArea.top || y > chartArea.bottom) {
+      return;
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(160, 168, 189, 0.7)";
+    ctx.moveTo(chartArea.left, y);
+    ctx.lineTo(chartArea.right, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = `600 11px ${FONT_FAMILY}`;
+    ctx.fillStyle = TEXT_SECONDARY;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("Media", chartArea.right - 4, y - 4);
+    ctx.restore();
+  },
+};
+
 function createLineChart(
   canvas: HTMLCanvasElement,
   labels: string[],
@@ -207,6 +248,7 @@ function createLineChart(
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const animation = prefersReducedMotion() ? false : { duration: 180 };
+  const dense = labels.length > 45;
   const config: ChartConfiguration<"line"> = {
     type: "line",
     data: {
@@ -224,19 +266,28 @@ function createLineChart(
               0,
               area.bottom,
             );
-            gradient.addColorStop(0, "rgba(137, 133, 255, 0.22)");
+            gradient.addColorStop(0, "rgba(137, 133, 255, 0.32)");
+            gradient.addColorStop(0.7, "rgba(137, 133, 255, 0.06)");
             gradient.addColorStop(1, "rgba(137, 133, 255, 0)");
             return gradient;
           },
           fill: true,
-          borderWidth: 2,
+          borderWidth: 2.5,
           tension: 0.35,
           spanGaps: false,
-          pointRadius: labels.length <= 45 ? 2.5 : 0,
-          pointHoverRadius: 5,
+          pointRadius: (context: ScriptableContext<"line">) => {
+            const index = context.dataIndex;
+            if (index === labels.length - 1) return 4;
+            return dense ? 0 : 2.5;
+          },
+          pointHoverRadius: 6,
+          pointHoverBorderWidth: 2,
+          pointHoverBorderColor: CARD_BG,
+          pointHoverBackgroundColor: CHART_PRIMARY,
+          pointHitRadius: 14,
           pointBackgroundColor: CHART_PRIMARY,
-          pointBorderColor: CHART_PRIMARY,
-          pointBorderWidth: 0,
+          pointBorderColor: CARD_BG,
+          pointBorderWidth: 1,
         },
       ],
     },
@@ -289,10 +340,23 @@ function createBarChart(
       datasets: [
         {
           data,
-          backgroundColor: CHART_PRIMARY,
+          backgroundColor: (context: ScriptableContext<"bar">) => {
+            const area = context.chart.chartArea;
+            if (!area) return "rgba(137, 133, 255, 0.85)";
+            const gradient = context.chart.ctx.createLinearGradient(
+              0,
+              area.top,
+              0,
+              area.bottom,
+            );
+            gradient.addColorStop(0, CHART_PRIMARY);
+            gradient.addColorStop(1, "rgba(137, 133, 255, 0.35)");
+            return gradient;
+          },
           hoverBackgroundColor: CHART_PRIMARY_HOVER,
-          borderRadius: 4,
-          maxBarThickness: 14,
+          borderRadius: 6,
+          borderSkipped: "bottom",
+          maxBarThickness: 18,
         },
       ],
     },
@@ -325,6 +389,7 @@ function createBarChart(
         },
       },
     },
+    plugins: [averageLinePlugin],
   };
   return new Chart(ctx, config);
 }
@@ -411,6 +476,27 @@ function initOverviewCharts(): void {
           : "visualizaciones";
       };
 
+      /* Quick "Vídeo / Audio" switch for the views chart. */
+      const modeButtons = Array.from(
+        card.querySelectorAll<HTMLButtonElement>("[data-chart-mode]"),
+      );
+      const modeDataset: Record<string, string> = {
+        video: "all",
+        audio: "spotify",
+      };
+      const noteElement = card.querySelector<HTMLElement>(
+        `[data-chart-note="${key}"]`,
+      );
+      const syncMode = (datasetId: string): void => {
+        if (modeButtons.length === 0) return;
+        const mode = datasetId === "spotify" ? "audio" : "video";
+        for (const button of modeButtons) {
+          const active = button.dataset.chartMode === mode;
+          button.classList.toggle("is-active", active);
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+      };
+
       const render = (datasetId: string): void => {
         const dataset =
           series.datasets.find((item) => item.id === datasetId) ??
@@ -418,9 +504,12 @@ function initOverviewCharts(): void {
         if (!dataset || !hasData(dataset.data)) {
           destroyChart(key);
           setChartEmptyState(card, key, true);
+          if (noteElement) noteElement.hidden = true;
+          syncMode(dataset?.id ?? datasetId);
           return;
         }
         setChartEmptyState(card, key, false);
+        if (noteElement) noteElement.hidden = dataset.id !== "all";
         destroyChart(key);
         canvas.setAttribute(
           "aria-label",
@@ -441,7 +530,21 @@ function initOverviewCharts(): void {
                 unitFor(dataset),
               );
         if (chart) charts.set(key, chart);
+        syncMode(dataset.id);
       };
+
+      for (const button of modeButtons) {
+        button.addEventListener("click", () => {
+          const targetId = modeDataset[button.dataset.chartMode ?? ""];
+          if (!targetId || !select) return;
+          const exists = Array.from(select.options).some(
+            (option) => option.value === targetId,
+          );
+          if (!exists) return;
+          select.value = targetId;
+          render(targetId);
+        });
+      }
 
       if (select) {
         select.addEventListener("change", () => render(select.value));
@@ -474,6 +577,212 @@ function initDetailChart(
       ? createBarChart(canvas, series.labels, dataset.data, detail.unit)
       : createLineChart(canvas, series.labels, dataset.data, detail.unit);
   if (chart) charts.set("detail", chart);
+}
+
+/* --------------------------------------------------------------------------
+   Shared platform filter (auto-submit on mobile; detail route switch)
+   -------------------------------------------------------------------------- */
+
+function initPlatformFilter(): void {
+  document
+    .querySelectorAll<HTMLFormElement>("[data-platform-form]")
+    .forEach((form) => {
+      const select = form.querySelector<HTMLSelectElement>(
+        "select[name='platform']",
+      );
+      if (!select) return;
+      select.addEventListener("change", () => {
+        const detailPlatform = form.dataset.detailPlatform ?? "";
+        if (detailPlatform) {
+          const params = new URLSearchParams();
+          form
+            .querySelectorAll<HTMLInputElement>("input[type='hidden']")
+            .forEach((input) => {
+              if (input.name) params.append(input.name, input.value);
+            });
+          params.set("platform", select.value);
+          const target =
+            select.value === "all"
+              ? "/analytics"
+              : `/analytics/${select.value}`;
+          window.location.assign(`${target}?${params.toString()}`);
+          return;
+        }
+        form.submit();
+      });
+    });
+}
+
+/* --------------------------------------------------------------------------
+   Content clips: compact sortable list (views / date / title)
+   -------------------------------------------------------------------------- */
+
+function initContentSort(): void {
+  document
+    .querySelectorAll<HTMLElement>("[data-clip-list]")
+    .forEach((list) => {
+      const section = list.closest<HTMLElement>("section") ?? document.body;
+      const buttons = Array.from(
+        section.querySelectorAll<HTMLButtonElement>("[data-clip-sort]"),
+      );
+      const rows = Array.from(
+        list.querySelectorAll<HTMLElement>("[data-clip-row]"),
+      );
+      if (buttons.length === 0 || rows.length === 0) return;
+
+      type SortKey = "views" | "date" | "title";
+      let key: SortKey = "views";
+      let dir: "asc" | "desc" = "desc";
+
+      const rawValue = (row: HTMLElement, sortKey: SortKey): string => {
+        if (sortKey === "views") return row.dataset.sortViews ?? "";
+        if (sortKey === "date") return row.dataset.sortDate ?? "";
+        return row.dataset.sortTitle ?? "";
+      };
+
+      const apply = (): void => {
+        const sorted = rows.slice().sort((a, b) => {
+          const va = rawValue(a, key);
+          const vb = rawValue(b, key);
+          if (key === "views") {
+            const aNum = va === "" ? Number.NaN : Number(va);
+            const bNum = vb === "" ? Number.NaN : Number(vb);
+            const aEmpty = !Number.isFinite(aNum);
+            const bEmpty = !Number.isFinite(bNum);
+            if (aEmpty && bEmpty) return 0;
+            if (aEmpty) return 1;
+            if (bEmpty) return -1;
+            return dir === "asc" ? aNum - bNum : bNum - aNum;
+          }
+          const result = va.localeCompare(vb, "es", { sensitivity: "base" });
+          return dir === "asc" ? result : -result;
+        });
+        for (const row of sorted) list.appendChild(row);
+        for (const button of buttons) {
+          const active = button.dataset.clipSort === key;
+          button.dataset.dir = active ? dir : "";
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+      };
+
+      for (const button of buttons) {
+        button.addEventListener("click", () => {
+          const next = button.dataset.clipSort;
+          if (next !== "views" && next !== "date" && next !== "title") return;
+          if (key === next) {
+            dir = dir === "asc" ? "desc" : "asc";
+          } else {
+            key = next;
+            dir = next === "title" ? "asc" : "desc";
+          }
+          apply();
+        });
+      }
+
+      apply();
+    });
+}
+
+/* --------------------------------------------------------------------------
+   Sidebar drawer (small screens)
+   -------------------------------------------------------------------------- */
+
+function initSidebar(): void {
+  const sidebar = document.querySelector<HTMLElement>("[data-sidebar]");
+  const toggle = document.querySelector<HTMLButtonElement>(
+    "[data-sidebar-toggle]",
+  );
+  if (!sidebar || !toggle) return;
+  const closeButton = document.querySelector<HTMLButtonElement>(
+    "[data-sidebar-close]",
+  );
+  const backdrop = document.querySelector<HTMLElement>(
+    "[data-sidebar-backdrop]",
+  );
+  const desktop = window.matchMedia("(min-width: 1024px)");
+
+  const isOpen = (): boolean => sidebar.classList.contains("is-open");
+
+  const setOpen = (open: boolean, restoreFocus = false): void => {
+    sidebar.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    toggle.setAttribute(
+      "aria-label",
+      open ? "Cerrar navegación" : "Abrir navegación",
+    );
+    if (backdrop) backdrop.hidden = !open;
+    document.body.classList.toggle("an-nav-open", open && !desktop.matches);
+    if (!open && restoreFocus) toggle.focus();
+  };
+
+  toggle.addEventListener("click", () => {
+    const next = !isOpen();
+    setOpen(next);
+    if (next) {
+      sidebar
+        .querySelector<HTMLElement>(".an-nav-link")
+        ?.focus({ preventScroll: true });
+    }
+  });
+
+  closeButton?.addEventListener("click", () => setOpen(false, true));
+  backdrop?.addEventListener("click", () => setOpen(false, true));
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isOpen()) {
+      setOpen(false, true);
+    }
+  });
+
+  sidebar.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest("a")) setOpen(false);
+  });
+
+  desktop.addEventListener("change", () => {
+    if (desktop.matches && isOpen()) setOpen(false);
+  });
+}
+
+/* --------------------------------------------------------------------------
+   Report export (CSV built in the browser from data already computed)
+   -------------------------------------------------------------------------- */
+
+function fileStamp(value: string): string {
+  return value.replace(/[^0-9A-Za-z_-]/g, "");
+}
+
+function initReportExport(): void {
+  const buttons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>("[data-export-report]"),
+  );
+  if (buttons.length === 0) return;
+
+  const payload = readJsonScript<ChartDataPayload>("analytics-chart-data");
+  const report = payload?.report;
+  if (!report) {
+    for (const button of buttons) {
+      button.disabled = true;
+    }
+    return;
+  }
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const csv = buildReportCsv(report);
+      const blob = new Blob(["\uFEFF", csv], {
+        type: "text/csv;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `kncelados-analitica-${fileStamp(report.from)}_${fileStamp(report.to)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -645,7 +954,7 @@ function initTopPosts(): void {
     "[data-posts-empty]",
   );
 
-  const CAP = 5;
+  const CAP = 4;
   let expanded = false;
 
   const currentFilter = (): string => filterSelect?.value ?? "all";
@@ -710,6 +1019,36 @@ function initTopPosts(): void {
   });
 
   apply();
+}
+
+/* --------------------------------------------------------------------------
+   Post copy-link action (only rendered when the post has a URL)
+   -------------------------------------------------------------------------- */
+
+function initPostCopy(): void {
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-copy-url]")
+    .forEach((button) => {
+      const original = button.dataset.tip ?? "Copiar enlace";
+      let timer: number | undefined;
+      button.addEventListener("click", async () => {
+        const url = button.dataset.copyUrl ?? "";
+        if (!url) return;
+        try {
+          await navigator.clipboard.writeText(url);
+          button.dataset.tip = "Enlace copiado";
+          button.setAttribute("aria-label", "Enlace copiado");
+        } catch {
+          button.dataset.tip = "No se pudo copiar el enlace";
+          button.setAttribute("aria-label", "No se pudo copiar el enlace");
+        }
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          button.dataset.tip = original;
+          button.setAttribute("aria-label", original);
+        }, 1800);
+      });
+    });
 }
 
 /* --------------------------------------------------------------------------
@@ -832,9 +1171,14 @@ function initFeature(name: string, run: () => void): void {
 
 function boot(): void {
   initFeature("charts", initOverviewCharts);
+  initFeature("sidebar", initSidebar);
+  initFeature("export", initReportExport);
   initFeature("period", initPeriodSelector);
+  initFeature("platform-filter", initPlatformFilter);
+  initFeature("content-sort", initContentSort);
   initFeature("table", initTableSort);
   initFeature("posts", initTopPosts);
+  initFeature("post-copy", initPostCopy);
   initFeature("demographics", initDemographics);
   initFeature("logout", initLogout);
 }

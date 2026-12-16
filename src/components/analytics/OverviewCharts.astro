@@ -1,23 +1,92 @@
 ---
 import { hasAnyValue } from "@/lib/analytics/ui";
-import type { ChartSeries, DashboardCharts } from "@/lib/analytics/types";
+import {
+  getPlatform,
+  isPlatformId,
+  PLATFORM_IDS,
+  type ChartDataset,
+  type ChartSeries,
+  type DashboardCharts,
+  type PlatformFilter,
+} from "@/lib/analytics/types";
 
 interface Props {
   charts: DashboardCharts;
+  platformFilter?: PlatformFilter;
 }
 
-const { charts } = Astro.props;
+const { charts, platformFilter = "all" } = Astro.props;
+
+const isSingle = platformFilter !== "all";
+const expectedFollowersBase = isSingle ? 1 : PLATFORM_IDS.length;
+const expectedVideoBase = isSingle
+  ? isPlatformId(platformFilter) && getPlatform(platformFilter).videoViews
+    ? 1
+    : 0
+  : PLATFORM_IDS.filter((id) => getPlatform(id).videoViews).length;
 
 const firstFollowers = charts.followers.datasets[0];
 const firstViews = charts.views.datasets[0];
 const followersEmpty = !firstFollowers || !hasAnyValue(firstFollowers.data);
 const viewsEmpty = !firstViews || !hasAnyValue(firstViews.data);
 
-const selectOptions = (series: ChartSeries) =>
-  series.datasets.map((dataset) => ({
+/* In a single-platform filter only the aggregate applies (it already shows
+   that platform), so every other option is hidden. */
+const selectOptions = (series: ChartSeries, empty: boolean) => {
+  if (empty) return [];
+  if (isSingle) {
+    const aggregate = series.datasets.find((dataset) => dataset.id === "all");
+    return aggregate
+      ? [{ id: aggregate.id, label: aggregate.label }]
+      : [];
+  }
+  return series.datasets.map((dataset) => ({
     id: dataset.id,
     label: dataset.label,
   }));
+};
+
+const followersOptions = selectOptions(charts.followers, followersEmpty);
+const viewsOptions = selectOptions(charts.views, viewsEmpty);
+const showFollowersSelect = followersOptions.length > 1;
+const showViewsSelect = viewsOptions.length > 1;
+const showViewsModes = !isSingle && !viewsEmpty;
+
+const seriesNote = (
+  series: ChartSeries,
+  expectedBase: number,
+  empty: boolean,
+): string | null => {
+  if (empty) return null;
+  const aggregate: ChartDataset | undefined =
+    series.datasets.find((dataset) => dataset.id === "all") ?? series.datasets[0];
+  if (!aggregate || aggregate.id !== "all") return null;
+  const base = aggregate.basePlatforms ?? series.basePlatforms ?? [];
+  const incomplete = aggregate.incomplete ?? series.incomplete ?? [];
+  const gapDays = incomplete.filter(Boolean).length;
+  const reduced = expectedBase > 0 && base.length < expectedBase;
+  if (!reduced && gapDays === 0) return null;
+  const parts = [
+    `Serie comparable: ${base.length} ${
+      base.length === 1 ? "plataforma" : "plataformas"
+    }`,
+  ];
+  if (gapDays > 0) {
+    parts.push(
+      `${gapDays} ${gapDays === 1 ? "día" : "días"} sin datos completos`,
+    );
+  } else if (reduced) {
+    parts.push("cobertura reducida");
+  }
+  return parts.join(" · ");
+};
+
+const followersNote = seriesNote(
+  charts.followers,
+  expectedFollowersBase,
+  followersEmpty,
+);
+const viewsNote = seriesNote(charts.views, expectedVideoBase, viewsEmpty);
 ---
 
 <section class="an-charts-grid" aria-label="Gráficas del periodo">
@@ -28,21 +97,32 @@ const selectOptions = (series: ChartSeries) =>
   >
     <div class="an-card-head">
       <h2 class="an-section-title">Evolución de seguidores</h2>
-      <label class="an-sr-only" for="chart-select-followers">
-        Plataforma de la evolución de seguidores
-      </label>
-      <select
-        class="an-select"
-        id="chart-select-followers"
-        data-chart-select="followers"
-      >
-        {
-          selectOptions(charts.followers).map((option) => (
-            <option value={option.id}>{option.label}</option>
-          ))
-        }
-      </select>
+      {
+        showFollowersSelect && (
+          <>
+            <label class="an-sr-only" for="chart-select-followers">
+              Plataforma de la evolución de seguidores
+            </label>
+            <select
+              class="an-select"
+              id="chart-select-followers"
+              data-chart-select="followers"
+            >
+              {followersOptions.map((option) => (
+                <option value={option.id}>{option.label}</option>
+              ))}
+            </select>
+          </>
+        )
+      }
     </div>
+    {
+      followersNote && (
+        <p class="an-chart-note" data-chart-note="followers">
+          {followersNote}
+        </p>
+      )
+    }
     <div class="an-chart-wrap" data-chart-wrap="followers" hidden={followersEmpty}>
       <canvas
         id="chart-followers"
@@ -63,21 +143,61 @@ const selectOptions = (series: ChartSeries) =>
   >
     <div class="an-card-head">
       <h2 class="an-section-title">Vistas de vídeo</h2>
-      <label class="an-sr-only" for="chart-select-views">
-        Plataforma de las vistas de vídeo
-      </label>
-      <select
-        class="an-select"
-        id="chart-select-views"
-        data-chart-select="views"
-      >
+      <div class="an-chart-controls">
         {
-          selectOptions(charts.views).map((option) => (
-            <option value={option.id}>{option.label}</option>
-          ))
+          showViewsModes && (
+            <div
+              class="an-chart-modes"
+              role="group"
+              aria-label="Tipo de reproducción"
+              data-chart-modes="views"
+            >
+              <button
+                type="button"
+                class="an-seg an-seg--btn is-active"
+                data-chart-mode="video"
+                aria-pressed="true"
+              >
+                Vídeo
+              </button>
+              <button
+                type="button"
+                class="an-seg an-seg--btn"
+                data-chart-mode="audio"
+                aria-pressed="false"
+              >
+                Audio
+              </button>
+            </div>
+          )
         }
-      </select>
+        {
+          showViewsSelect && (
+            <>
+              <label class="an-sr-only" for="chart-select-views">
+                Plataforma de las vistas de vídeo
+              </label>
+              <select
+                class="an-select"
+                id="chart-select-views"
+                data-chart-select="views"
+              >
+                {viewsOptions.map((option) => (
+                  <option value={option.id}>{option.label}</option>
+                ))}
+              </select>
+            </>
+          )
+        }
+      </div>
     </div>
+    {
+      viewsNote && (
+        <p class="an-chart-note" data-chart-note="views">
+          {viewsNote}
+        </p>
+      )
+    }
     <div class="an-chart-wrap" data-chart-wrap="views" hidden={viewsEmpty}>
       <canvas
         id="chart-views"

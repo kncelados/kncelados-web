@@ -1,20 +1,45 @@
 ---
 import Icon from "./Icon.astro";
-import type { DashboardView } from "@/lib/analytics/types";
+import type {
+  DashboardView,
+  PlatformFilter,
+} from "@/lib/analytics/types";
 
 interface Props {
   period: DashboardView["period"];
   basePath: string;
   today: string;
+  /** Shared platform filter preserved when changing the period. */
+  platformFilter?: PlatformFilter;
+  /** Extra params (e.g. `vista`) preserved when changing the period. */
+  extraQuery?: Record<string, string | null | undefined>;
 }
 
-const { period, basePath, today } = Astro.props;
+const {
+  period,
+  basePath,
+  today,
+  platformFilter = "all",
+  extraQuery,
+} = Astro.props;
 const presets = [
   { key: "7d", label: "7 días" },
   { key: "30d", label: "30 días" },
   { key: "90d", label: "90 días" },
 ];
 const isCustom = period.preset === "custom";
+
+const extraEntries = Object.entries(extraQuery ?? {}).filter(
+  (entry): entry is [string, string] => Boolean(entry[1]),
+);
+
+const presetHref = (key: string): string => {
+  const params = new URLSearchParams();
+  params.set("period", key);
+  if (platformFilter !== "all") params.set("platform", platformFilter);
+  for (const [name, value] of extraEntries) params.set(name, value);
+  return `${basePath}?${params.toString()}`;
+};
 ---
 
 <div class="an-period" role="group" aria-label="Periodo">
@@ -23,7 +48,7 @@ const isCustom = period.preset === "custom";
       presets.map(({ key, label }) => (
         <a
           class:list={["an-seg", { "is-active": period.preset === key }]}
-          href={`${basePath}?period=${key}`}
+          href={presetHref(key)}
           aria-current={period.preset === key ? "true" : undefined}
         >
           {label}
@@ -49,6 +74,12 @@ const isCustom = period.preset === "custom";
         action={basePath}
         data-period-form
       >
+        {platformFilter !== "all" && (
+          <input type="hidden" name="platform" value={platformFilter} />
+        )}
+        {extraEntries.map(([name, value]) => (
+          <input type="hidden" name={name} value={value} />
+        ))}
         <label class="an-field">
           <span>Desde</span>
           <input

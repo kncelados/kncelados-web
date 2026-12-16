@@ -18,6 +18,7 @@ import {
 } from "./store";
 import {
   PLATFORM_IDS,
+  resolvePlatformFilter,
   type AnalyticsDataset,
   type DashboardView,
   type IsoDate,
@@ -128,8 +129,9 @@ export async function getDashboardView(
 ): Promise<DashboardView> {
   const today = todayInMadrid();
   const period = resolvePeriod(searchParams, today);
+  const platformFilter = resolvePlatformFilter(searchParams);
   const dataset = await loadDataset(today, [period, previousWindow(period)]);
-  return buildDashboardView(dataset, period);
+  return buildDashboardView(dataset, period, platformFilter);
 }
 
 export async function getPlatformView(

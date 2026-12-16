@@ -501,6 +501,16 @@ describe("demographics builder", () => {
     expect(result.facebook.available).toBe(false);
     expect(result.facebook.gender).toEqual([]);
     expect(result.facebook.spainShare).toBeNull();
+
+    // The stored rows have no date/window/population metadata: stay null.
+    expect(result.instagram.updatedAt).toBeNull();
+    expect(result.instagram.window).toBeNull();
+    expect(result.instagram.population).toBeNull();
+    expect(result.instagram.populationLabel).toBeNull();
+    expect(result.facebook.updatedAt).toBeNull();
+    expect(result.facebook.window).toBeNull();
+    expect(result.facebook.population).toBeNull();
+    expect(result.facebook.populationLabel).toBeNull();
   });
 });
 

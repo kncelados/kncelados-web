@@ -1,0 +1,117 @@
+---
+import Icon from "./Icon.astro";
+import PlatformLogo from "./PlatformLogo.astro";
+import {
+  formatDateLong,
+  formatInteger,
+  formatShare,
+} from "@/lib/analytics/format";
+import { postTypeIcon, postTypeLabel } from "@/lib/analytics/ui";
+import { getPlatform } from "@/lib/analytics/types";
+import type { EpisodeItemView } from "@/lib/analytics/content";
+
+interface Props {
+  episode: EpisodeItemView;
+  metricLabel: string;
+}
+
+const { episode, metricLabel } = Astro.props;
+
+const parts: { id: string; label: string; value: string }[] = [];
+if (episode.likes !== null) {
+  parts.push({ id: "likes", label: "me gusta", value: formatInteger(episode.likes) });
+}
+if (episode.comments !== null) {
+  parts.push({
+    id: "comments",
+    label: "comentarios",
+    value: formatInteger(episode.comments),
+  });
+}
+if (episode.shares !== null) {
+  parts.push({
+    id: "shares",
+    label: "compartidos",
+    value: formatInteger(episode.shares),
+  });
+}
+if (episode.engagementRate !== null) {
+  parts.push({
+    id: "engagement",
+    label: "Engagement",
+    value: formatShare(episode.engagementRate / 100),
+  });
+}
+---
+
+<article class="an-episode" data-episode-id={episode.id}>
+  <div
+    class:list={[
+      "an-episode-thumb",
+      { "an-post-thumb--placeholder": !episode.thumbnail },
+    ]}
+  >
+    {episode.thumbnail ? (
+      <img
+        src={episode.thumbnail}
+        alt=""
+        width="64"
+        height="64"
+        loading="lazy"
+        decoding="async"
+      />
+    ) : (
+      <Icon name={postTypeIcon(episode.type)} size={20} />
+    )}
+  </div>
+  <div class="an-episode-body">
+    <span class="an-post-platform">
+      <PlatformLogo platform={episode.platform} />
+      {getPlatform(episode.platform).name}
+      {episode.chapterKey && (
+        <span class="an-episode-chapter">Capítulo {episode.chapterKey}</span>
+      )}
+    </span>
+    <h4 class="an-episode-title">{episode.title}</h4>
+    <p class="an-post-meta">
+      {formatDateLong(episode.date)} · {postTypeLabel(episode.type)}
+    </p>
+    <p class="an-episode-metric">
+      <span class="an-episode-metric-value">
+        {episode.views === null ? "—" : formatInteger(episode.views)}
+      </span>
+      <span class="an-episode-metric-label">{metricLabel}</span>
+    </p>
+    {parts.length > 0 && (
+      <ul class="an-post-metrics">
+        {parts.map((part) => (
+          <li class="an-post-metric" data-metric={part.id}>
+            <span class="an-post-metric-value">{part.value}</span>
+            <span class="an-post-metric-label">{part.label}</span>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+  <div class="an-episode-actions">
+    {episode.url ? (
+      <a
+        class="an-post-link"
+        href={episode.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Abrir episodio en ${getPlatform(episode.platform).name}`}
+      >
+        <Icon name="external" size={16} />
+      </a>
+    ) : (
+      <span
+        class="an-post-link is-disabled"
+        aria-disabled="true"
+        title="Enlace no disponible"
+      >
+        <Icon name="link-off" size={16} />
+      </span>
+    )}
+  </div>
+</article>
