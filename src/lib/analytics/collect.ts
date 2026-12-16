@@ -225,7 +225,12 @@ export async function runCollect(
     const collector = collectors[platform] ?? definition.collect;
     const source = "api" as const;
 
+    const hasManualTikTok = platform === "tiktok" && previousStatuses.tiktok?.source === "manual";
     if (!definition.isConfigured(env)) {
+      if (hasManualTikTok) {
+        report[platform] = { state: previousStatuses.tiktok!.state, daysWritten: 0 };
+        continue;
+      }
       try {
         await store.setPlatformStatus({
           platform,
@@ -287,7 +292,7 @@ export async function runCollect(
       const message = errorMessage(error);
       log(`[analytics/collect] ${platform}: ${message}`);
       try {
-        await store.setPlatformStatus({
+        if (!hasManualTikTok) await store.setPlatformStatus({
           platform,
           state: "error",
           source,

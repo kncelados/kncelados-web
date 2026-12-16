@@ -680,7 +680,23 @@ function buildDetail(
   prevAgg: WindowAggregate,
 ): PlatformDetailView {
   const definition = getPlatform(platform);
-  const specs = PLATFORM_METRICS[platform];
+  const isManualTikTok = platform === "tiktok" && dataset.status.tiktok.source === "manual";
+  const csvNote: Record<string, string> = {
+    followers: "Seguidores registrados en TikTok Studio; se muestra la última medición disponible del periodo.",
+    growthPct: "Cambio en seguidores frente al cierre del periodo anterior, según el CSV de TikTok Studio.",
+    views: "Suma de visualizaciones diarias registradas en el CSV de TikTok Studio.",
+    profileVisits: "Visitas al perfil registradas por día en TikTok Studio.",
+    likes: "Me gusta registrados por día en TikTok Studio.",
+    comments: "Comentarios registrados por día en TikTok Studio.",
+    shares: "Compartidos registrados por día en TikTok Studio.",
+    engagementRate: "Me gusta, comentarios y compartidos divididos por las visualizaciones del mismo periodo en el CSV.",
+  };
+  const specs = PLATFORM_METRICS[platform].map((spec) => isManualTikTok ? {
+    ...spec,
+    note: csvNote[spec.id] ?? "La exportación manual de TikTok Studio no incluye esta métrica.",
+    state: "manual" as const,
+    unavailableReason: csvNote[spec.id] ? "El CSV no contiene datos suficientes para el periodo seleccionado." : "No incluida en la exportación manual.",
+  } : spec);
   const extras = dataset.extras[platform](period.from, period.to);
   const prevExtras = dataset.extras[platform](
     prevWindow.from,

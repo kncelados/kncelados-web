@@ -521,6 +521,16 @@ describe("collect orchestrator", () => {
     }
   });
 
+  test("leaves a manual TikTok import active while the API is disconnected", async () => {
+    const store = createSpyStore({ statuses: { tiktok: {
+      platform: "tiktok", state: "ok", source: "manual", lastUpdated: NOW.toISOString(),
+    } } });
+    const report = await runCollect({}, { now: NOW, store, log: () => {} });
+    expect(report.platform.tiktok).toEqual({ state: "ok", daysWritten: 0 });
+    expect((store.args.setPlatformStatus ?? []).every((row) =>
+      (row as { platform: string }).platform !== "tiktok")).toBe(true);
+  });
+
   test("platforms with missing env vars are skipped and marked not-connected", async () => {
     const store = createSpyStore();
     let collectorCalls = 0;

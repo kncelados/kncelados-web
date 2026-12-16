@@ -684,9 +684,9 @@ function windowKey(platform: PlatformId, from: IsoDate, to: IsoDate): string {
 }
 
 /**
- * Assembles an `AnalyticsDataset` from persisted rows. Reach and extras are
- * resolved by exact window match: a missing window yields `null` / `{}` and is
- * never derived by summing daily rows.
+ * Assembles an `AnalyticsDataset` from persisted rows. Reach is only resolved
+ * by exact window match. Manual TikTok counter fields are additive by day;
+ * unique viewers and reach are never summed across dates.
  */
 export function assembleStoredDataset(input: StoredDatasetInput): AnalyticsDataset {
   const series = {} as Record<PlatformId, PlatformSeries>;
@@ -735,6 +735,9 @@ export function assembleStoredDataset(input: StoredDatasetInput): AnalyticsDatas
     );
   }
 
+  const manualTikTok = input.statuses?.tiktok?.source === "manual"
+    ? input.daily.find((entry) => entry.platform === "tiktok")?.days ?? []
+    : [];
   const reach = {} as AnalyticsDataset["reach"];
   const extras = {} as AnalyticsDataset["extras"];
   for (const platform of PLATFORM_IDS) {
@@ -742,7 +745,23 @@ export function assembleStoredDataset(input: StoredDatasetInput): AnalyticsDatas
       reachMap.get(windowKey(platform, from, to)) ?? null;
     extras[platform] = (from, to) => {
       const found = extrasMap.get(windowKey(platform, from, to));
-      return found ? { ...found } : {};
+      if (found) return { ...found };
+      if (platform !== "tiktok" || manualTikTok.length === 0) return {};
+      const days = manualTikTok.filter((row) => row.day >= from && row.day <= to);
+      if (days.length === 0) return {};
+      const sum = (pick: (row: DailyMetricRow) => number | null | undefined): number | null => {
+        const values = days.map(pick).filter((value): value is number =>
+          typeof value === "number" && Number.isFinite(value));
+        return values.length ? values.reduce((total, value) => total + value, 0) : null;
+      };
+      const views = sum((row) => row.views);
+      const likes = sum((row) => row.extras.likes);
+      const comments = sum((row) => row.extras.comments);
+      const shares = sum((row) => row.extras.shares);
+      const engagementRate = views !== null && views > 0 && likes !== null && comments !== null && shares !== null &&
+        days.every((row) => [row.views, row.extras.likes, row.extras.comments, row.extras.shares].every(Number.isFinite))
+        ? ((likes + comments + shares) / views) * 100 : null;
+      return { views, profileVisits: sum((row) => row.extras.profileVisits), likes, comments, shares, engagementRate };
     };
   }
 

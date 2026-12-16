@@ -1036,3 +1036,21 @@ describe("route-specific analytics reads", () => {
     expect(dataset.series.facebook.days.map((row) => row.date)).toEqual([OLDEST]);
   });
 });
+
+
+test("manual TikTok sums additive counters but never daily unique viewers into reach", () => {
+  const dataset = assembleStoredDataset({
+    today: "2026-01-03", window: { from: "2026-01-01", to: "2026-01-03" },
+    daily: [{ platform: "tiktok", days: [1, 2].map((i) => ({
+      platform: "tiktok" as const, day: i === 1 ? "2026-01-01" : "2026-01-02",
+      followers: 100 + i, views: 100, reach: null, posts: null,
+      extras: { likes: 10, comments: 2, shares: 1, profileVisits: 3, totalViewers: 40 },
+    })) }],
+    posts: [], demographics: buildDemographicsFromRows([]),
+    statuses: { tiktok: { platform: "tiktok", state: "ok", source: "manual", lastUpdated: null } } as Record<PlatformId, PlatformStatus>,
+    periodReach: [], periodExtras: [],
+  });
+  expect(dataset.extras.tiktok("2026-01-01", "2026-01-03")).toEqual({ views: 200, likes: 20, comments: 4, shares: 2, profileVisits: 6, engagementRate: 13 });
+  expect(dataset.reach.tiktok("2026-01-01", "2026-01-02")).toBeNull();
+  expect(dataset.extras.tiktok("2025-01-01", "2025-02-01")).toEqual({});
+});

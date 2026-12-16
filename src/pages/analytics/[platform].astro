@@ -35,6 +35,7 @@ const view = await getDashboardView(Astro.url.searchParams);
 const detail = view.details[platform];
 const status = detail.status;
 const empty = isPlatformEmpty(detail);
+const manualTikTok = platform === "tiktok" && status.source === "manual";
 
 const basePath = `/analytics/${platform}`;
 const backHref = `/analytics?${filtersQuery(view)}`;
@@ -105,7 +106,7 @@ const chartData = safeJsonForScript({
             class:list={["an-status-dot", `an-status-dot--${status.state}`]}
             aria-hidden="true"
           ></span>
-          {statusLabel(status.state)} · {formatDateTime(status.lastUpdated)}
+          {manualTikTok ? "Importado por CSV" : statusLabel(status.state)} · {formatDateTime(status.lastUpdated)}
         </span>
       </div>
     </div>
