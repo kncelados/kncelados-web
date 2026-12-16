@@ -285,7 +285,7 @@ function shares(pairs: [string, number][]): DemographicShare[] {
 }
 
 function buildDemographics(): Record<PlatformId, PlatformDemographics> {
-  return {
+  const result: Record<PlatformId, PlatformDemographics> = {
     instagram: {
       platform: "instagram",
       available: true,
@@ -426,6 +426,18 @@ function buildDemographics(): Record<PlatformId, PlatformDemographics> {
       spainShare: 0.81,
     },
   };
+  // The demo source has no date, window or population metadata: keep them
+  // null instead of inventing values.
+  for (const platform of PLATFORM_IDS) {
+    result[platform] = {
+      ...result[platform],
+      updatedAt: null,
+      window: null,
+      population: null,
+      populationLabel: null,
+    };
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -629,6 +641,10 @@ export function buildEmptyDataset(today: IsoDate): AnalyticsDataset {
       countries: [],
       cities: [],
       spainShare: null,
+      updatedAt: null,
+      window: null,
+      population: null,
+      populationLabel: null,
     };
     status[platform] = {
       platform,

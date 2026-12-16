@@ -22,7 +22,15 @@ import {
   buildPresetPeriod,
 } from "./period";
 import { buildDemoDataset, buildEmptyDataset } from "./demo";
-import type { AnalyticsDataset, PlatformId } from "./types";
+import { classifyAudienceState } from "./ui";
+import { buildReportData } from "./ui";
+import {
+  resolvePlatformFilter,
+  type AnalyticsDataset,
+  type DailyPoint,
+  type PlatformFilter,
+  type PlatformId,
+} from "./types";
 
 const TODAY = "2026-12-15";
 
@@ -213,20 +221,52 @@ describe("demo dataset and view", () => {
     expect(view.isDemo).toBe(true);
   });
 
-  test("summary has four cards with sparklines and comparison", () => {
+  test("summary is ordered with the four primary cards and posts as secondary", () => {
     const view = buildDashboardView(dataset, buildPresetPeriod("30d", TODAY));
     expect(view.summary.map((card) => card.id)).toEqual([
       "followers",
       "newFollowers",
       "views",
+      "podcastPlays",
       "posts",
+    ]);
+    expect(view.summary.map((card) => card.label)).toEqual([
+      "Comunidad",
+      "Crecimiento neto",
+      "Vistas de vídeo",
+      "Escuchas del podcast",
+      "Publicaciones",
+    ]);
+    expect(view.summary.map((card) => card.tier)).toEqual([
+      "primary",
+      "primary",
+      "primary",
+      "primary",
+      "secondary",
     ]);
     for (const card of view.summary) {
       expect(card.value.value).not.toBeNull();
       expect(card.value.variationPct).not.toBeNull();
       expect(card.sparkline.values.length).toBeGreaterThan(1);
     }
-    expect(view.summary[0]?.value.note).toContain("usuarios repetidos");
+    expect(view.summary[0]?.value.note).toContain("No equivale a personas únicas");
+    expect(view.summary[3]?.format).toBe("compact");
+  });
+
+  test("clips and report share the new summary labels", () => {
+    const view = buildDashboardView(dataset, buildPresetPeriod("30d", TODAY));
+    const report = buildReportData(view);
+    expect(report.summary.map((row) => row.label)).toEqual([
+      "Comunidad",
+      "Crecimiento neto",
+      "Vistas de vídeo",
+      "Escuchas del podcast",
+      "Publicaciones",
+    ]);
+    const truncatedReport = buildReportData(
+      buildDashboardView(truncateHistory(dataset, "2026-11-16"), buildPresetPeriod("30d", TODAY)),
+    );
+    expect(truncatedReport.summary[0]?.variation).toBe("Sin comparativa");
   });
 
   test("video views exclude Spotify audio plays, which are shown apart", () => {
@@ -240,7 +280,9 @@ describe("demo dataset and view", () => {
     );
     expect(viewsCard?.value.value).toBe(videoSum);
     expect(spotifyRow?.views.value).toBeGreaterThan(0);
-    expect(viewsCard?.secondary?.value).toBe(spotifyRow?.views.value ?? -1);
+    const podcastCard = view.summary.find((card) => card.id === "podcastPlays");
+    expect(podcastCard?.value.value).toBe(spotifyRow?.views.value ?? -1);
+    expect(viewsCard?.secondary).toBeUndefined();
   });
 
   test("reach is never summed from daily values and is dash when unavailable", () => {
@@ -388,9 +430,10 @@ describe("demo dataset and view", () => {
       6,
     );
     expect(viewsCard?.value.note).toMatch(/total_value/);
-    // Spotify audio plays stay separated from video views.
+    // Spotify audio plays stay separated in their own podcast card.
     const spotify = view.platforms.find((row) => row.platform === "spotify");
-    expect(viewsCard?.secondary?.value).toBe(spotify?.views.value ?? -1);
+    const podcastCard = view.summary.find((card) => card.id === "podcastPlays");
+    expect(podcastCard?.value.value).toBe(spotify?.views.value ?? -1);
 
     const detailViews = view.details.instagram.headline.find(
       (metric) => metric.id === "views",
@@ -440,5 +483,224 @@ describe("demo dataset and view", () => {
     );
     expect(view.status.instagram.state).toBe("not-connected");
     expect(view.posts).toEqual([]);
+  });
+});
+
+function mapPlatformSeries(
+  dataset: AnalyticsDataset,
+  platform: PlatformId,
+  transform: (point: DailyPoint) => DailyPoint,
+): AnalyticsDataset {
+  return {
+    ...dataset,
+    series: {
+      ...dataset.series,
+      [platform]: {
+        ...dataset.series[platform],
+        days: dataset.series[platform].days.map(transform),
+      },
+    },
+  };
+}
+
+describe("coverage-aware aggregate series (S5)", () => {
+  const base = buildDemoDataset(TODAY);
+  const period = buildPresetPeriod("7d", TODAY);
+
+  test("a missing day is a gap (null), never zero, and is marked incomplete", () => {
+    const gapped = mapPlatformSeries(base, "instagram", (point) =>
+      point.date === "2026-12-11" ? { ...point, followers: null } : point,
+    );
+    const view = buildDashboardView(gapped, period);
+    const chart = view.charts.followers;
+    const aggregate = chart.datasets[0];
+    expect(aggregate?.id).toBe("all");
+    expect(chart.basePlatforms).toEqual([
+      "instagram",
+      "tiktok",
+      "youtube",
+      "facebook",
+      "spotify",
+    ]);
+    expect(aggregate?.basePlatforms).toEqual(chart.basePlatforms);
+
+    const index = chart.labels.indexOf("2026-12-11");
+    expect(index).toBeGreaterThan(0);
+    expect(aggregate?.data[index]).toBeNull();
+    expect(aggregate?.data[index]).not.toBe(0);
+    expect(chart.incomplete?.[index]).toBe(true);
+    expect(aggregate?.incomplete?.[index]).toBe(true);
+
+    const otherIndex = index - 1;
+    expect(typeof aggregate?.data[otherIndex]).toBe("number");
+    expect(chart.incomplete?.[otherIndex]).toBe(false);
+    const daySum = chart.datasets
+      .slice(1)
+      .reduce((sum, ds) => sum + ((ds.data[otherIndex] as number) ?? 0), 0);
+    expect(aggregate?.data[otherIndex]).toBe(daySum);
+  });
+
+  test("platforms without a point in the comparison window are excluded from the base", () => {
+    const withoutPrevYoutube = mapPlatformSeries(base, "youtube", (point) =>
+      point.date >= "2026-12-02" && point.date <= "2026-12-08"
+        ? { ...point, followers: null }
+        : point,
+    );
+    const view = buildDashboardView(withoutPrevYoutube, period);
+    const chart = view.charts.followers;
+    expect(chart.basePlatforms).not.toContain("youtube");
+    expect(chart.basePlatforms).toEqual([
+      "instagram",
+      "tiktok",
+      "facebook",
+      "spotify",
+    ]);
+    const index = chart.labels.indexOf("2026-12-11");
+    const expected = chart.datasets
+      .filter((ds) => chart.basePlatforms?.includes(ds.id as PlatformId))
+      .reduce((sum, ds) => sum + ((ds.data[index] as number) ?? 0), 0);
+    expect(chart.datasets[0]?.data[index]).toBe(expected);
+  });
+
+  test("video views aggregate uses video platforms only, never Spotify, with gaps", () => {
+    const gapped = mapPlatformSeries(base, "tiktok", (point) =>
+      point.date === "2026-12-10" ? { ...point, views: null } : point,
+    );
+    const view = buildDashboardView(gapped, period);
+    const chart = view.charts.views;
+    expect(chart.basePlatforms).toEqual([
+      "instagram",
+      "tiktok",
+      "youtube",
+      "facebook",
+    ]);
+    expect(chart.basePlatforms).not.toContain("spotify");
+    const index = chart.labels.indexOf("2026-12-10");
+    expect(chart.datasets[0]?.data[index]).toBeNull();
+    expect(chart.incomplete?.[index]).toBe(true);
+
+    const okIndex = index - 1;
+    const expected = chart.datasets
+      .slice(1)
+      .filter((ds) => chart.basePlatforms?.includes(ds.id as PlatformId))
+      .reduce((sum, ds) => sum + ((ds.data[okIndex] as number) ?? 0), 0);
+    expect(chart.datasets[0]?.data[okIndex]).toBe(expected);
+  });
+});
+
+describe("comparable-period variations (S5)", () => {
+  test("different platform coverage yields variationPct null with an explicit reason", () => {
+    const base = buildDemoDataset(TODAY);
+    const period = buildPresetPeriod("7d", TODAY);
+    const missingFacebook = mapPlatformSeries(base, "facebook", (point) => ({
+      ...point,
+      followers: point.date === TODAY ? null : point.followers,
+      views: point.date >= period.from && point.date <= TODAY ? null : point.views,
+    }));
+    const view = buildDashboardView(missingFacebook, period);
+
+    const community = view.summary.find((card) => card.id === "followers");
+    expect(community?.value.value).not.toBeNull();
+    expect(community?.value.variationPct).toBeNull();
+    expect(community?.value.variationReason).toContain("cobertura");
+    expect(community?.value.note).toContain("cobertura");
+
+    const views = view.summary.find((card) => card.id === "views");
+    expect(views?.value.variationPct).toBeNull();
+    expect(views?.value.variationReason).toContain("cobertura");
+    expect(views?.value.note).toContain("cobertura");
+
+    const growth = view.summary.find((card) => card.id === "newFollowers");
+    expect(growth?.value.variationPct).toBeNull();
+    expect(growth?.value.variationReason).toContain("cobertura");
+  });
+});
+
+describe("shared platform filter (S2)", () => {
+  const base = buildDemoDataset(TODAY);
+  const period = buildPresetPeriod("7d", TODAY);
+
+  test("resolvePlatformFilter validates and falls back to all", () => {
+    expect(resolvePlatformFilter(new URLSearchParams())).toBe("all");
+    expect(resolvePlatformFilter(new URLSearchParams("platform=tiktok"))).toBe("tiktok");
+    expect(resolvePlatformFilter(new URLSearchParams("platform=myspace"))).toBe("all");
+    expect(resolvePlatformFilter(new URLSearchParams("platform="))).toBe("all");
+  });
+
+  test("filter applies to summary cards, platform rows and aggregate charts", () => {
+    const view = buildDashboardView(base, period, "instagram");
+    expect(view.platformFilter).toBe("instagram");
+    expect(view.platforms.map((row) => row.platform)).toEqual(["instagram"]);
+    const row = view.platforms[0];
+    const community = view.summary.find((card) => card.id === "followers");
+    const views = view.summary.find((card) => card.id === "views");
+    const podcast = view.summary.find((card) => card.id === "podcastPlays");
+    expect(community?.value.value).toBe(row?.followers.value ?? -1);
+    expect(views?.value.value).toBe(row?.views.value ?? -1);
+    expect(podcast?.value.value).toBeNull();
+    expect(podcast?.value.unavailableReason).toBeTruthy();
+    expect(view.charts.followers.basePlatforms).toEqual(["instagram"]);
+    const aggregate = view.charts.followers.datasets[0];
+    const instagram = view.charts.followers.datasets.find((ds) => ds.id === "instagram");
+    expect(aggregate?.data).toEqual(instagram?.data);
+    // Per-platform datasets stay available for the UI selector.
+    expect(view.charts.followers.datasets).toHaveLength(6);
+    expect(Object.keys(view.details)).toEqual([
+      "instagram",
+      "tiktok",
+      "youtube",
+      "facebook",
+      "spotify",
+    ]);
+  });
+
+  test("Spotify filter keeps podcast plays and excludes video views", () => {
+    const view = buildDashboardView(base, period, "spotify");
+    expect(view.platformFilter).toBe("spotify");
+    expect(view.platforms.map((row) => row.platform)).toEqual(["spotify"]);
+    const row = view.platforms[0];
+    const views = view.summary.find((card) => card.id === "views");
+    const podcast = view.summary.find((card) => card.id === "podcastPlays");
+    expect(views?.value.value).toBeNull();
+    expect(views?.value.unavailableReason).toBeTruthy();
+    expect(podcast?.value.value).toBe(row?.views.value ?? -1);
+    expect(view.charts.views.basePlatforms).toEqual([]);
+    expect(view.charts.views.datasets[0]?.data.every((value) => value === null)).toBe(true);
+  });
+
+  test("unknown filter values fall back to all", () => {
+    const view = buildDashboardView(base, period, "myspace" as unknown as PlatformFilter);
+    expect(view.platformFilter).toBe("all");
+    expect(view.platforms).toHaveLength(5);
+  });
+});
+
+describe("demographics metadata and audience state (S7)", () => {
+  const demo = buildDemoDataset(TODAY);
+
+  test("missing metadata stays null, never invented", () => {
+    for (const platform of ["instagram", "tiktok", "youtube", "facebook", "spotify"] as PlatformId[]) {
+      const demographics = demo.demographics[platform];
+      expect(demographics.updatedAt).toBeNull();
+      expect(demographics.window).toBeNull();
+      expect(demographics.population).toBeNull();
+      expect(demographics.populationLabel).toBeNull();
+    }
+  });
+
+  test("audience state distinguishes not-connected, partial, demo and ok", () => {
+    const demoView = buildDashboardView(demo, buildPresetPeriod("30d", TODAY));
+    expect(classifyAudienceState(demo.status.instagram, demo.demographics.instagram, true)).toBe("demo");
+
+    const emptyView = buildDashboardView(buildEmptyDataset(TODAY), buildPresetPeriod("30d", TODAY));
+    expect(classifyAudienceState(emptyView.status.instagram, emptyView.demographics.instagram, false)).toBe("not-connected");
+
+    // Connected but one dimension empty (TikTok has no age/cities) -> partial.
+    expect(classifyAudienceState({ ...demo.status.tiktok, state: "ok", source: "api" }, demo.demographics.tiktok, false)).toBe("partial");
+    // Connected but demographics unavailable -> partial.
+    expect(classifyAudienceState({ ...demo.status.facebook, state: "ok", source: "api" }, demo.demographics.facebook, false)).toBe("partial");
+    // Connected, fresh and all dimensions present -> ok.
+    expect(classifyAudienceState({ ...demo.status.instagram, state: "ok", source: "api" }, demo.demographics.instagram, false)).toBe("ok");
+    expect(demoView.isDemo).toBe(true);
   });
 });

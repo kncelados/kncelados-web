@@ -535,6 +535,10 @@ function emptyDemographics(platform: PlatformId): PlatformDemographics {
     cities: [],
     spainShare: null,
     source: "—",
+    updatedAt: null,
+    window: null,
+    population: null,
+    populationLabel: null,
   };
 }
 
@@ -612,6 +616,8 @@ export function buildDemographicsFromRows(
       continue;
     }
     const spain = bucket.countries.find((entry) => entry.label === "España");
+    // The stored demographics table has no date, window or population
+    // columns: those metadata stay null (never invented).
     result[platform] = {
       platform,
       available: true,
@@ -621,6 +627,10 @@ export function buildDemographicsFromRows(
       cities: bucket.cities,
       spainShare: spain ? spain.share : null,
       source: "Datos almacenados en la base de datos",
+      updatedAt: null,
+      window: null,
+      population: null,
+      populationLabel: null,
     };
   }
   return result;
@@ -938,7 +948,7 @@ export function createAnalyticsStore(client: StoreClient): AnalyticsStore {
     async upsertDemographics(rows) {
       try {
         const timestamp = new Date().toISOString();
-        const payload = rows.map((row) => ({
+        const payload: Record<string, unknown>[] = rows.map((row) => ({
           ...demographicRowToDb(row),
           updated_at: timestamp,
         }));

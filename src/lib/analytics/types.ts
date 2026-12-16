@@ -39,6 +39,20 @@ export function isPlatformId(value: string): value is PlatformId {
   return PLATFORMS.some((p) => p.id === value);
 }
 
+/** Shared platform filter: `all` or one concrete platform. */
+export type PlatformFilter = PlatformId | "all";
+
+/**
+ * Resolves the shared `platform` query filter. Unknown or empty values fall
+ * back to `all` (never silently drop the filter or throw).
+ */
+export function resolvePlatformFilter(
+  params: URLSearchParams,
+): PlatformFilter {
+  const value = params.get("platform");
+  return value !== null && isPlatformId(value) ? value : "all";
+}
+
 /** ISO calendar date in Europe/Madrid, `YYYY-MM-DD`. */
 export type IsoDate = string;
 /** ISO instant, `YYYY-MM-DDTHH:mm:ssZ` or similar. */
@@ -102,6 +116,14 @@ export interface PlatformDemographics {
   spainShare: number | null;
   /** Human readable source, e.g. "Instagram Graph API". */
   source: string;
+  /**
+   * Honest metadata: only populated when the source actually exposes it.
+   * `null` means the source gave no date/window/population information.
+   */
+  updatedAt?: IsoDateTime | null;
+  window?: { from: IsoDate; to: IsoDate } | null;
+  population?: "followers" | "viewers" | "listeners" | null;
+  populationLabel?: string | null;
 }
 
 export type IntegrationState = "ok" | "stale" | "error" | "not-connected";
@@ -164,6 +186,11 @@ export interface MetricValue {
   unavailableReason?: string;
   /** True when the source only covers part of the requested window. */
   partial?: boolean;
+  /**
+   * Explanation shown when `variationPct` is null because the current and
+   * previous period do not have the same platform coverage.
+   */
+  variationReason?: string;
 }
 
 export interface MetricEntry extends MetricValue {
@@ -208,21 +235,49 @@ export interface Sparkline {
   color: string;
 }
 
+export type SummaryCardId =
+  | "followers"
+  | "newFollowers"
+  | "views"
+  | "podcastPlays"
+  | "posts";
+
 export interface SummaryCardView {
-  id: "followers" | "newFollowers" | "views" | "posts";
+  id: SummaryCardId;
   label: string;
   value: MetricValue;
   format: MetricFormat;
   sparkline: Sparkline;
   accent: string;
-  /** Optional secondary line, e.g. Spotify audio plays separated from video. */
+  /** Primary cards lead the summary; secondary cards render smaller. */
+  tier: "primary" | "secondary";
+  /** Optional secondary line kept for backwards compatibility. */
   secondary?: { label: string; value: number | null; note: string };
+}
+
+export interface ChartDataset {
+  id: PlatformId | "all";
+  label: string;
+  /** `null` is a gap (missing data), never zero. */
+  data: (number | null)[];
+  /**
+   * Aggregate (`id: "all"`) only: platforms forming the comparable base.
+   * The aggregate is emitted only when every base platform has a value that
+   * day; otherwise the day is `null`.
+   */
+  basePlatforms?: PlatformId[];
+  /** Aggregate only: per-day `true` when that day has a coverage gap. */
+  incomplete?: boolean[];
 }
 
 export interface ChartSeries {
   labels: IsoDate[];
-  /** One entry per platform plus a combined row. */
-  datasets: { id: PlatformId | "all"; label: string; data: (number | null)[] }[];
+  /** One entry per platform plus a combined row (`id: "all"`) first. */
+  datasets: ChartDataset[];
+  /** Mirrors the aggregate dataset metadata (same as `datasets[0]`). */
+  basePlatforms?: PlatformId[];
+  /** Mirrors the aggregate per-day gap markers. */
+  incomplete?: boolean[];
 }
 
 export interface DashboardCharts {
@@ -233,6 +288,8 @@ export interface DashboardCharts {
 export interface DashboardView {
   isDemo: boolean;
   today: IsoDate;
+  /** Shared platform filter applied server-side (unknown -> `all`). */
+  platformFilter: PlatformFilter;
   period: { from: IsoDate; to: IsoDate; days: number; preset: string };
   previousPeriod: { from: IsoDate; to: IsoDate; days: number };
   periodLabel: string;

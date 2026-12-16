@@ -13,8 +13,10 @@ import {
 } from "./period";
 import {
   getPlatform,
+  isPlatformId,
   PLATFORMS,
   type AnalyticsDataset,
+  type ChartDataset,
   type ChartSeries,
   type DailyPoint,
   type DashboardCharts,
@@ -24,6 +26,7 @@ import {
   type MetricGroup,
   type MetricValue,
   type PlatformDetailView,
+  type PlatformFilter,
   type PlatformId,
   type PlatformRowView,
   type SummaryCardView,
@@ -40,6 +43,9 @@ export function pctChange(
   if (previous === 0) return null;
   return ((current - previous) / Math.abs(previous)) * 100;
 }
+
+export const COVERAGE_VARIATION_NOTE =
+  "Sin comparativa: la cobertura de plataformas difiere entre el periodo actual y el anterior.";
 
 export interface WindowAggregate {
   days: DailyPoint[];
@@ -106,10 +112,13 @@ function sumKnown(values: (number | null)[]): number | null {
 
 const VIDEO_PLATFORMS = PLATFORMS.filter((p) => p.videoViews);
 
+const ALL_PLATFORM_IDS: readonly PlatformId[] = PLATFORMS.map((p) => p.id);
+
 const CARD_COLORS = {
   followers: "#8985FF",
   newFollowers: "#43E89B",
   views: "#38BDF8",
+  podcastPlays: "#1DB954",
   posts: "#FFB547",
 } as const;
 
@@ -148,15 +157,136 @@ function periodViews(
 const VIEWS_EXTRAS_NOTE =
   "En Instagram la cifra es el total exacto del periodo informado por la API (total_value), no la suma de una serie diaria.";
 
+function activePlatforms(platformFilter: PlatformFilter): PlatformId[] {
+  if (platformFilter === "all") return [...ALL_PLATFORM_IDS];
+  return [platformFilter];
+}
+
+function normaliseFilter(platformFilter: PlatformFilter): PlatformFilter {
+  if (platformFilter === "all") return "all";
+  return isPlatformId(String(platformFilter)) ? platformFilter : "all";
+}
+
+function sortedCoverage(
+  platforms: readonly PlatformId[],
+  hasValue: (platform: PlatformId) => boolean,
+): PlatformId[] {
+  return platforms.filter(hasValue).sort();
+}
+
+function sameCoverage(
+  current: readonly PlatformId[],
+  previous: readonly PlatformId[],
+): boolean {
+  return (
+    current.length === previous.length &&
+    current.every((id, index) => id === previous[index])
+  );
+}
+
+function variationFor(
+  current: number | null,
+  previous: number | null,
+  currentCoverage: readonly PlatformId[],
+  previousCoverage: readonly PlatformId[],
+): { variationPct: number | null; variationReason?: string } {
+  if (!sameCoverage(currentCoverage, previousCoverage)) {
+    return {
+      variationPct: null,
+      variationReason: COVERAGE_VARIATION_NOTE,
+    };
+  }
+  return { variationPct: pctChange(current, previous) };
+}
+
+function noteWithReason(note: string, reason?: string): string {
+  if (!reason) return note;
+  return `${note} ${reason}`;
+}
+
+interface ComparableDaySeries {
+  basePlatforms: PlatformId[];
+  data: (number | null)[];
+  incomplete: boolean[];
+}
+
+function hasAnyPoint(
+  agg: WindowAggregate,
+  metric: "followers" | "views",
+): boolean {
+  return agg.days.some((point) => {
+    const value = point[metric];
+    return value !== null && Number.isFinite(value);
+  });
+}
+
+/**
+ * Comparable-coverage aggregate series.
+ *
+ * Base-set rule: a candidate platform belongs to the comparable base when it
+ * has at least one valid point of `metric` in the current period AND at least
+ * one valid point in the previous comparison window (so both windows are
+ * shareable). When no candidate has previous-window data at all, the rule
+ * falls back to platforms with at least one point in the current period, so
+ * the period chart can still be drawn honestly.
+ *
+ * For every day, the aggregate is emitted only when EVERY platform in the base
+ * has a value that day; otherwise the day is `null` (a gap) and marked
+ * `incomplete`, never coerced to zero.
+ */
+function comparableDaySeries(
+  aggs: Record<PlatformId, WindowAggregate>,
+  prevAggs: Record<PlatformId, WindowAggregate>,
+  candidates: readonly PlatformId[],
+  metric: "followers" | "views",
+  labels: readonly IsoDate[],
+): ComparableDaySeries {
+  let base = candidates.filter(
+    (id) => hasAnyPoint(aggs[id], metric) && hasAnyPoint(prevAggs[id], metric),
+  );
+  if (base.length === 0) {
+    base = candidates.filter((id) => hasAnyPoint(aggs[id], metric));
+  }
+
+  const daysByPlatform = new Map<PlatformId, Map<IsoDate, DailyPoint>>();
+  for (const id of base) {
+    daysByPlatform.set(
+      id,
+      new Map(aggs[id].days.map((point) => [point.date, point])),
+    );
+  }
+
+  const data = labels.map((date) => {
+    if (base.length === 0) return null;
+    let total = 0;
+    for (const id of base) {
+      const point = daysByPlatform.get(id)?.get(date);
+      const value = point ? point[metric] : null;
+      if (value === null || value === undefined || !Number.isFinite(value)) {
+        return null;
+      }
+      total += value;
+    }
+    return total;
+  });
+
+  const incomplete = labels.map((_, index) =>
+    base.length === 0 ? true : data[index] === null,
+  );
+
+  return { basePlatforms: base, data, incomplete };
+}
+
 function buildSummary(
   dataset: AnalyticsDataset,
   period: Period,
   prevWindow: DateWindow,
   aggs: Record<PlatformId, WindowAggregate>,
   prevAggs: Record<PlatformId, WindowAggregate>,
+  platformFilter: PlatformFilter,
 ): SummaryCardView[] {
   const days = eachDay(period.from, period.to);
-  const platforms = PLATFORMS.map((p) => p.id);
+  const active = activePlatforms(platformFilter);
   const periodExtras = Object.fromEntries(
     PLATFORMS.map((p) => [p.id, dataset.extras[p.id](period.from, period.to)]),
   ) as Record<PlatformId, Record<string, number | null>>;
@@ -167,129 +297,257 @@ function buildSummary(
     ]),
   ) as Record<PlatformId, Record<string, number | null>>;
 
-  // --- Followers total ---
-  const totalFollowers = sumKnown(platforms.map((id) => aggs[id].followersEnd));
-  const prevTotalFollowers = sumKnown(
-    platforms.map((id) => prevAggs[id].followersEnd),
+  const followersComparable = comparableDaySeries(
+    aggs,
+    prevAggs,
+    active,
+    "followers",
+    days,
   );
 
-  const dailyTotals = days.map((date) =>
-    sumKnown(
-      platforms.map(
-        (id) => aggs[id].days.find((point) => point.date === date)?.followers ?? null,
-      ),
-    ),
+  // --- Comunidad (followers + subscribers of platforms with data) ---
+  const totalFollowers = sumKnown(active.map((id) => aggs[id].followersEnd));
+  const prevTotalFollowers = sumKnown(
+    active.map((id) => prevAggs[id].followersEnd),
   );
+  const followersVariation = variationFor(
+    totalFollowers,
+    prevTotalFollowers,
+    sortedCoverage(active, (id) => aggs[id].followersEnd !== null),
+    sortedCoverage(active, (id) => prevAggs[id].followersEnd !== null),
+  );
+  const followersBaseNote =
+    "Suma de seguidores y suscriptores de las plataformas con datos. No equivale a personas únicas.";
 
   const followersCard: SummaryCardView = {
     id: "followers",
-    label: "Seguidores totales",
+    label: "Comunidad",
     format: "integer",
     accent: CARD_COLORS.followers,
+    tier: "primary",
     value: {
       value: totalFollowers,
-      variationPct: pctChange(totalFollowers, prevTotalFollowers),
+      variationPct: followersVariation.variationPct,
       previousValue: prevTotalFollowers,
-      note: "Suma de seguidores y suscriptores de las plataformas disponibles. Puede haber usuarios repetidos entre plataformas.",
+      note: noteWithReason(followersBaseNote, followersVariation.variationReason),
+      variationReason: followersVariation.variationReason,
     },
     sparkline: sparkline(
-      dailyTotals.filter((value): value is number => value !== null),
+      followersComparable.data.filter(
+        (value): value is number => value !== null,
+      ),
       CARD_COLORS.followers,
     ),
   };
 
-  // --- New followers (net growth during the period) ---
-  const newFollowers = sumKnown(platforms.map((id) => aggs[id].newFollowers));
+  // --- Crecimiento neto (net new followers, same coverage rules) ---
+  const newFollowers = sumKnown(active.map((id) => aggs[id].newFollowers));
   const prevNewFollowers = sumKnown(
-    platforms.map((id) => prevAggs[id].newFollowers),
+    active.map((id) => prevAggs[id].newFollowers),
   );
+  const newFollowersVariation = variationFor(
+    newFollowers,
+    prevNewFollowers,
+    sortedCoverage(active, (id) => aggs[id].newFollowers !== null),
+    sortedCoverage(active, (id) => prevAggs[id].newFollowers !== null),
+  );
+  const newFollowersBaseNote =
+    "Crecimiento neto (altas menos bajas) durante el periodo seleccionado, comparado con el periodo anterior de igual duración.";
 
-  const baseFollowers = sumKnown(platforms.map((id) => aggs[id].followersStart));
-  const cumulativeGrowth = dailyTotals
-    .filter((value): value is number => value !== null)
-    .map((value) => (baseFollowers === null ? 0 : value - baseFollowers));
+  const baseFollowersStart = sumKnown(
+    followersComparable.basePlatforms.map((id) => aggs[id].followersStart),
+  );
+  const cumulativeGrowth =
+    baseFollowersStart === null
+      ? []
+      : followersComparable.data
+          .filter((value): value is number => value !== null)
+          .map((value) => value - baseFollowersStart);
 
   const newFollowersCard: SummaryCardView = {
     id: "newFollowers",
-    label: "Nuevos seguidores",
+    label: "Crecimiento neto",
     format: "integer",
     accent: CARD_COLORS.newFollowers,
+    tier: "primary",
     value: {
       value: newFollowers,
-      variationPct: pctChange(newFollowers, prevNewFollowers),
+      variationPct: newFollowersVariation.variationPct,
       previousValue: prevNewFollowers,
-      note: "Crecimiento neto (altas menos bajas) durante el periodo seleccionado, comparado con el periodo anterior de igual duración.",
+      note: noteWithReason(
+        newFollowersBaseNote,
+        newFollowersVariation.variationReason,
+      ),
+      variationReason: newFollowersVariation.variationReason,
     },
     sparkline: sparkline(cumulativeGrowth, CARD_COLORS.newFollowers),
   };
 
-  // --- Video views (audio plays from Spotify shown separately) ---
+  // --- Vistas de vídeo (video platforms ONLY, never Spotify) ---
+  const videoPlatforms = active.filter((id) => getPlatform(id).videoViews);
   const videoViews = sumKnown(
-    VIDEO_PLATFORMS.map((p) => periodViews(aggs[p.id], periodExtras[p.id])),
+    videoPlatforms.map((id) => periodViews(aggs[id], periodExtras[id])),
   );
   const prevVideoViews = sumKnown(
-    VIDEO_PLATFORMS.map((p) => periodViews(prevAggs[p.id], prevExtras[p.id])),
-  );
-  const dailyVideoViews = days.map((date) =>
-    sumKnown(
-      VIDEO_PLATFORMS.map(
-        (p) =>
-          aggs[p.id].days.find((point) => point.date === date)?.views ?? null,
-      ),
+    videoPlatforms.map((id) =>
+      periodViews(prevAggs[id], prevExtras[id]),
     ),
   );
-  const spotifyPlays = aggs.spotify.views;
+  const videoVariation = variationFor(
+    videoViews,
+    prevVideoViews,
+    sortedCoverage(
+      videoPlatforms,
+      (id) => periodViews(aggs[id], periodExtras[id]) !== null,
+    ),
+    sortedCoverage(
+      videoPlatforms,
+      (id) => periodViews(prevAggs[id], prevExtras[id]) !== null,
+    ),
+  );
+  const videoBaseNote = `Visualizaciones de vídeo de Instagram, TikTok, YouTube y Facebook durante el periodo. ${VIEWS_EXTRAS_NOTE} No incluye las escuchas de audio de Spotify, que se muestran aparte.`;
+  const videoNote =
+    videoPlatforms.length === 0
+      ? noteWithReason(
+          `${videoBaseNote} El filtro de plataforma actual no incluye plataformas de vídeo.`,
+          videoVariation.variationReason,
+        )
+      : noteWithReason(videoBaseNote, videoVariation.variationReason);
+  const videoComparable = comparableDaySeries(
+    aggs,
+    prevAggs,
+    videoPlatforms,
+    "views",
+    days,
+  );
 
   const viewsCard: SummaryCardView = {
     id: "views",
-    label: "Visualizaciones de vídeo",
+    label: "Vistas de vídeo",
     format: "compact",
     accent: CARD_COLORS.views,
+    tier: "primary",
     value: {
       value: videoViews,
-      variationPct: pctChange(videoViews, prevVideoViews),
+      variationPct: videoVariation.variationPct,
       previousValue: prevVideoViews,
-      note: `Visualizaciones de vídeo de Instagram, TikTok, YouTube y Facebook durante el periodo. ${VIEWS_EXTRAS_NOTE} No incluye las escuchas de audio de Spotify, que se muestran aparte.`,
+      note: videoNote,
+      variationReason: videoVariation.variationReason,
+      unavailableReason:
+        videoPlatforms.length === 0
+          ? "El filtro de plataforma no incluye plataformas de vídeo (Spotify cuenta escuchas de audio aparte)."
+          : undefined,
     },
     sparkline: sparkline(
       cumulative(
-        dailyVideoViews.filter((value): value is number => value !== null),
+        videoComparable.data.filter(
+          (value): value is number => value !== null,
+        ),
       ),
       CARD_COLORS.views,
     ),
-    secondary: {
-      label: "Escuchas de audio (Spotify)",
-      value: spotifyPlays,
-      note: "Reproducciones de audio de Spotify en el periodo. Se contabilizan aparte porque no son visualizaciones de vídeo.",
-    },
   };
 
-  // --- Published contents ---
-  const posts = sumKnown(platforms.map((id) => aggs[id].posts));
-  const prevPosts = sumKnown(platforms.map((id) => prevAggs[id].posts));
+  // --- Escuchas del podcast (Spotify plays, its own card) ---
+  const spotifyActive = active.includes("spotify");
+  const spotifyPlays = spotifyActive
+    ? periodViews(aggs.spotify, periodExtras.spotify)
+    : null;
+  const prevSpotifyPlays = spotifyActive
+    ? periodViews(prevAggs.spotify, prevExtras.spotify)
+    : null;
+  const spotifyVariation = variationFor(
+    spotifyPlays,
+    prevSpotifyPlays,
+    spotifyActive && spotifyPlays !== null ? ["spotify"] : [],
+    spotifyActive && prevSpotifyPlays !== null ? ["spotify"] : [],
+  );
+  const spotifyBaseNote =
+    "Reproducciones de audio del podcast en Spotify durante el periodo. Se muestra en su propia tarjeta porque las escuchas no son visualizaciones de vídeo.";
+  const spotifyNote = noteWithReason(
+    spotifyActive
+      ? spotifyBaseNote
+      : `${spotifyBaseNote} El filtro de plataforma actual excluye Spotify.`,
+    spotifyVariation.variationReason,
+  );
+  const spotifyComparable = comparableDaySeries(
+    aggs,
+    prevAggs,
+    spotifyActive ? ["spotify"] : [],
+    "views",
+    days,
+  );
+
+  const podcastCard: SummaryCardView = {
+    id: "podcastPlays",
+    label: "Escuchas del podcast",
+    format: "compact",
+    accent: CARD_COLORS.podcastPlays,
+    tier: "primary",
+    value: {
+      value: spotifyPlays,
+      variationPct: spotifyVariation.variationPct,
+      previousValue: prevSpotifyPlays,
+      note: spotifyNote,
+      variationReason: spotifyVariation.variationReason,
+      unavailableReason: spotifyActive
+        ? undefined
+        : "Fuera del filtro de plataforma actual.",
+    },
+    sparkline: sparkline(
+      cumulative(
+        spotifyComparable.data.filter(
+          (value): value is number => value !== null,
+        ),
+      ),
+      CARD_COLORS.podcastPlays,
+    ),
+  };
+
+  // --- Publicaciones (secondary level, value kept) ---
+  const posts = sumKnown(active.map((id) => aggs[id].posts));
+  const prevPosts = sumKnown(active.map((id) => prevAggs[id].posts));
+  const postsVariation = variationFor(
+    posts,
+    prevPosts,
+    sortedCoverage(active, (id) => aggs[id].posts !== null),
+    sortedCoverage(active, (id) => prevAggs[id].posts !== null),
+  );
   const dailyPosts = days.map((date) =>
-    platforms.reduce(
+    active.reduce(
       (sum, id) =>
         sum + (aggs[id].days.find((point) => point.date === date)?.posts ?? 0),
       0,
     ),
   );
+  const postsBaseNote =
+    platformFilter === "all"
+      ? "Contenidos publicados durante el periodo en todas las plataformas."
+      : "Contenidos publicados durante el periodo en la plataforma seleccionada.";
 
   const postsCard: SummaryCardView = {
     id: "posts",
     label: "Publicaciones",
     format: "integer",
     accent: CARD_COLORS.posts,
+    tier: "secondary",
     value: {
       value: posts,
-      variationPct: pctChange(posts, prevPosts),
+      variationPct: postsVariation.variationPct,
       previousValue: prevPosts,
-      note: "Contenidos publicados durante el periodo en todas las plataformas.",
+      note: noteWithReason(postsBaseNote, postsVariation.variationReason),
+      variationReason: postsVariation.variationReason,
     },
     sparkline: sparkline(cumulative(dailyPosts), CARD_COLORS.posts),
   };
 
-  return [followersCard, newFollowersCard, viewsCard, postsCard];
+  return [
+    followersCard,
+    newFollowersCard,
+    viewsCard,
+    podcastCard,
+    postsCard,
+  ];
 }
 
 function buildRows(
@@ -298,86 +556,93 @@ function buildRows(
   prevWindow: DateWindow,
   aggs: Record<PlatformId, WindowAggregate>,
   prevAggs: Record<PlatformId, WindowAggregate>,
+  platformFilter: PlatformFilter,
 ): PlatformRowView[] {
-  return PLATFORMS.map((platform) => {
-    const agg = aggs[platform.id];
-    const prevAgg = prevAggs[platform.id];
-    const reach = dataset.reach[platform.id](period.from, period.to);
-    const prevReach = dataset.reach[platform.id](prevWindow.from, prevWindow.to);
-    const reachReason = REACH_UNAVAILABLE[platform.id];
+  const activeIds = new Set(activePlatforms(platformFilter));
+  return PLATFORMS.filter((platform) => activeIds.has(platform.id)).map(
+    (platform) => {
+      const agg = aggs[platform.id];
+      const prevAgg = prevAggs[platform.id];
+      const reach = dataset.reach[platform.id](period.from, period.to);
+      const prevReach = dataset.reach[platform.id](
+        prevWindow.from,
+        prevWindow.to,
+      );
+      const reachReason = REACH_UNAVAILABLE[platform.id];
 
-    const reachNote =
-      findMetricSpec(platform.id, "reach")?.note ??
-      "Cuentas únicas alcanzadas en el periodo. No es la suma del alcance diario.";
+      const reachNote =
+        findMetricSpec(platform.id, "reach")?.note ??
+        "Cuentas únicas alcanzadas en el periodo. No es la suma del alcance diario.";
 
-    const reachMetric: MetricValue = reachReason
-      ? emptyMetric(reachNote, reachReason)
-      : {
-          value: reach,
-          variationPct: pctChange(reach, prevReach),
-          previousValue: prevReach,
-          note: reachNote,
+      const reachMetric: MetricValue = reachReason
+        ? emptyMetric(reachNote, reachReason)
+        : {
+            value: reach,
+            variationPct: pctChange(reach, prevReach),
+            previousValue: prevReach,
+            note: reachNote,
+            unavailableReason:
+              reach === null
+                ? "La plataforma no ha devuelto alcance para este periodo."
+                : undefined,
+          };
+
+      const extras = dataset.extras[platform.id](period.from, period.to);
+      const prevExtras = dataset.extras[platform.id](
+        prevWindow.from,
+        prevWindow.to,
+      );
+      const views = periodViews(agg, extras);
+      const prevViews = periodViews(prevAgg, prevExtras);
+
+      const viewsNote = platform.videoViews
+        ? `Visualizaciones de vídeo del periodo. ${VIEWS_EXTRAS_NOTE}`
+        : "Reproducciones de audio (escuchas) del periodo; no son visualizaciones de vídeo.";
+
+      const viewsMetric: MetricValue = {
+        value: views,
+        variationPct: pctChange(views, prevViews),
+        previousValue: prevViews,
+        note: viewsNote,
+        partial: agg.views !== null ? agg.partialViews || undefined : undefined,
+        unavailableReason:
+          views === null
+            ? "Sin datos de reproducciones para este periodo."
+            : undefined,
+      };
+
+      return {
+        platform: platform.id,
+        name: platform.name,
+        followerNoun: platform.followerNoun,
+        followers: {
+          value: agg.followersEnd,
+          variationPct: agg.growthPct,
+          previousValue: prevAgg.followersEnd,
+          note: `${platform.followerNoun} al cierre del periodo.`,
           unavailableReason:
-            reach === null
-              ? "La plataforma no ha devuelto alcance para este periodo."
+            agg.followersEnd === null
+              ? "Sin datos de seguidores para este periodo."
               : undefined,
-        };
-
-    const extras = dataset.extras[platform.id](period.from, period.to);
-    const prevExtras = dataset.extras[platform.id](
-      prevWindow.from,
-      prevWindow.to,
-    );
-    const views = periodViews(agg, extras);
-    const prevViews = periodViews(prevAgg, prevExtras);
-
-    const viewsNote = platform.videoViews
-      ? `Visualizaciones de vídeo del periodo. ${VIEWS_EXTRAS_NOTE}`
-      : "Reproducciones de audio (escuchas) del periodo; no son visualizaciones de vídeo.";
-
-    const viewsMetric: MetricValue = {
-      value: views,
-      variationPct: pctChange(views, prevViews),
-      previousValue: prevViews,
-      note: viewsNote,
-      partial: agg.views !== null ? agg.partialViews || undefined : undefined,
-      unavailableReason:
-        views === null
-          ? "Sin datos de reproducciones para este periodo."
-          : undefined,
-    };
-
-    return {
-      platform: platform.id,
-      name: platform.name,
-      followerNoun: platform.followerNoun,
-      followers: {
-        value: agg.followersEnd,
-        variationPct: agg.growthPct,
-        previousValue: prevAgg.followersEnd,
-        note: `${platform.followerNoun} al cierre del periodo.`,
-        unavailableReason:
-          agg.followersEnd === null
-            ? "Sin datos de seguidores para este periodo."
-            : undefined,
-      },
-      growthPct: agg.growthPct,
-      growthNote:
-        "Variación porcentual de seguidores del periodo frente al cierre del periodo anterior.",
-      views: viewsMetric,
-      reach: reachMetric,
-      posts: {
-        value: agg.posts,
-        variationPct: pctChange(agg.posts, prevAgg.posts),
-        previousValue: prevAgg.posts,
-        note: "Contenidos publicados en la plataforma durante el periodo.",
-        unavailableReason:
-          agg.posts === null
-            ? "Sin datos de publicaciones para este periodo."
-            : undefined,
-      },
-    };
-  });
+        },
+        growthPct: agg.growthPct,
+        growthNote:
+          "Variación porcentual de seguidores del periodo frente al cierre del periodo anterior.",
+        views: viewsMetric,
+        reach: reachMetric,
+        posts: {
+          value: agg.posts,
+          variationPct: pctChange(agg.posts, prevAgg.posts),
+          previousValue: prevAgg.posts,
+          note: "Contenidos publicados en la plataforma durante el periodo.",
+          unavailableReason:
+            agg.posts === null
+              ? "Sin datos de publicaciones para este periodo."
+              : undefined,
+        },
+      };
+    },
+  );
 }
 
 function resolveDerived(
@@ -514,9 +779,12 @@ function buildDetail(
 
 function buildCharts(
   aggs: Record<PlatformId, WindowAggregate>,
+  prevAggs: Record<PlatformId, WindowAggregate>,
   period: DateWindow,
+  platformFilter: PlatformFilter,
 ): DashboardCharts {
   const labels = eachDay(period.from, period.to);
+  const active = activePlatforms(platformFilter);
   const daysByPlatform = new Map<PlatformId, Map<IsoDate, DailyPoint>>();
   for (const platform of PLATFORMS) {
     daysByPlatform.set(
@@ -525,18 +793,46 @@ function buildCharts(
     );
   }
 
-  const followersDatasets: ChartSeries["datasets"] = [
-    {
-      id: "all",
-      label: "Todas las plataformas",
-      data: labels.map((date) =>
-        sumKnown(
-          PLATFORMS.map(
-            (p) => daysByPlatform.get(p.id)?.get(date)?.followers ?? null,
-          ),
-        ),
-      ),
-    },
+  const followersComparable = comparableDaySeries(
+    aggs,
+    prevAggs,
+    active,
+    "followers",
+    labels,
+  );
+  const videoPlatforms = active.filter((id) => getPlatform(id).videoViews);
+  const viewsComparable = comparableDaySeries(
+    aggs,
+    prevAggs,
+    videoPlatforms,
+    "views",
+    labels,
+  );
+
+  const activeLabel =
+    active.length === 1
+      ? getPlatform(active[0]).name
+      : "Todas las plataformas";
+  const activeViewsLabel =
+    active.length === 1 ? getPlatform(active[0]).name : "Todas (vídeo)";
+
+  const aggregateFollowers: ChartDataset = {
+    id: "all",
+    label: activeLabel,
+    data: followersComparable.data,
+    basePlatforms: followersComparable.basePlatforms,
+    incomplete: followersComparable.incomplete,
+  };
+  const aggregateViews: ChartDataset = {
+    id: "all",
+    label: activeViewsLabel,
+    data: viewsComparable.data,
+    basePlatforms: viewsComparable.basePlatforms,
+    incomplete: viewsComparable.incomplete,
+  };
+
+  const followersDatasets: ChartDataset[] = [
+    aggregateFollowers,
     ...PLATFORMS.map((p) => ({
       id: p.id,
       label: p.name,
@@ -546,18 +842,8 @@ function buildCharts(
     })),
   ];
 
-  const viewsDatasets: ChartSeries["datasets"] = [
-    {
-      id: "all",
-      label: "Todas (vídeo)",
-      data: labels.map((date) =>
-        sumKnown(
-          VIDEO_PLATFORMS.map(
-            (p) => daysByPlatform.get(p.id)?.get(date)?.views ?? null,
-          ),
-        ),
-      ),
-    },
+  const viewsDatasets: ChartDataset[] = [
+    aggregateViews,
     ...PLATFORMS.map((p) => ({
       id: p.id,
       label: p.videoViews ? p.name : `${p.name} (escuchas)`,
@@ -568,8 +854,18 @@ function buildCharts(
   ];
 
   return {
-    followers: { labels, datasets: followersDatasets },
-    views: { labels, datasets: viewsDatasets },
+    followers: {
+      labels,
+      datasets: followersDatasets,
+      basePlatforms: followersComparable.basePlatforms,
+      incomplete: followersComparable.incomplete,
+    },
+    views: {
+      labels,
+      datasets: viewsDatasets,
+      basePlatforms: viewsComparable.basePlatforms,
+      incomplete: viewsComparable.incomplete,
+    },
   };
 }
 
@@ -577,7 +873,9 @@ function buildCharts(
 export function buildDashboardView(
   dataset: AnalyticsDataset,
   period: Period,
+  platformFilter: PlatformFilter = "all",
 ): DashboardView {
+  const resolvedFilter = normaliseFilter(platformFilter);
   const prevWindow = previousWindow(period);
 
   const aggs = Object.fromEntries(
@@ -594,8 +892,22 @@ export function buildDashboardView(
     ]),
   ) as Record<PlatformId, WindowAggregate>;
 
-  const summary = buildSummary(dataset, period, prevWindow, aggs, prevAggs);
-  const rows = buildRows(dataset, period, prevWindow, aggs, prevAggs);
+  const summary = buildSummary(
+    dataset,
+    period,
+    prevWindow,
+    aggs,
+    prevAggs,
+    resolvedFilter,
+  );
+  const rows = buildRows(
+    dataset,
+    period,
+    prevWindow,
+    aggs,
+    prevAggs,
+    resolvedFilter,
+  );
 
   const details = Object.fromEntries(
     PLATFORMS.map((p) => [
@@ -618,6 +930,7 @@ export function buildDashboardView(
   return {
     isDemo: dataset.isDemo,
     today: dataset.today,
+    platformFilter: resolvedFilter,
     period: {
       from: period.from,
       to: period.to,
@@ -636,13 +949,14 @@ export function buildDashboardView(
     details,
     posts,
     demographics: dataset.demographics,
-    charts: buildCharts(aggs, period),
+    charts: buildCharts(aggs, prevAggs, period, resolvedFilter),
     status: dataset.status,
     notes: [
       "Los seguidores totales suman plataformas distintas: puede haber usuarios repetidos y no equivalen a personas únicas.",
       "El alcance se muestra como cuentas únicas del periodo cuando la plataforma lo facilita; nunca se suman alcances diarios.",
       "Las visualizaciones de vídeo no incluyen las escuchas de audio de Spotify, que se contabilizan aparte.",
-      "Las variaciones solo se calculan cuando existe el periodo de comparación completo.",
+      "La serie agregada solo suma plataformas con cobertura comparable; los días sin todos sus datos se muestran como hueco (nunca como cero).",
+      "Las variaciones solo se calculan cuando existe el periodo de comparación completo y la misma cobertura de plataformas.",
       "Un guion largo (—) significa que la plataforma no facilita ese dato; nunca se sustituye por cero.",
     ],
   };
