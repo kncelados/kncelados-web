@@ -7,14 +7,15 @@ import PlatformFilter from "@/components/analytics/PlatformFilter.astro";
 import ClipsPanel from "@/components/analytics/ClipsPanel.astro";
 import EpisodesPanel from "@/components/analytics/EpisodesPanel.astro";
 import { buildClipsView, buildEpisodesView } from "@/lib/analytics/content";
-import { getDashboardView } from "@/lib/analytics/index";
+import { getContentView } from "@/lib/analytics/index";
 import { filtersQuery } from "@/components/analytics/nav";
 
-const view = await getDashboardView(Astro.url.searchParams);
+const view = await getContentView(Astro.url.searchParams);
 const vistaParam = Astro.url.searchParams.get("vista");
 const vista = vistaParam === "episodes" ? "episodes" : "clips";
-const clipsView = buildClipsView(view.posts, view.platformFilter);
-const episodesView = buildEpisodesView(view.posts, view.platformFilter);
+const content = vista === "clips"
+  ? { kind: "clips" as const, model: buildClipsView(view.posts, view.platformFilter) }
+  : { kind: "episodes" as const, model: buildEpisodesView(view.posts, view.platformFilter) };
 const subtitle = `${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
 
 const tabHref = (target: "clips" | "episodes"): string =>
@@ -70,10 +71,10 @@ const tabHref = (target: "clips" | "episodes"): string =>
   </nav>
 
   {
-    vista === "clips" ? (
-      <ClipsPanel clips={clipsView} />
+    content.kind === "clips" ? (
+      <ClipsPanel clips={content.model} />
     ) : (
-      <EpisodesPanel episodes={episodesView} />
+      <EpisodesPanel episodes={content.model} />
     )
   }
 </AnalyticsLayout>

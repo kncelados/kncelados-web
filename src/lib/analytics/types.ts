@@ -285,6 +285,10 @@ export interface DashboardCharts {
   views: ChartSeries;
 }
 
+export type AnalyticsPageView = Pick<DashboardView,
+  "isDemo" | "today" | "period" | "periodLabel" | "platformFilter"
+>;
+
 export interface DashboardView {
   isDemo: boolean;
   today: IsoDate;

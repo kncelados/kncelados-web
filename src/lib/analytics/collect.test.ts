@@ -84,6 +84,9 @@ function createSpyStore(
       record("getDatasetForDays");
       return options.dataset ?? [];
     },
+    async getPeriodMetrics() {
+      return { reach: [], extras: [] };
+    },
     async getPeriodReach() {
       return null;
     },

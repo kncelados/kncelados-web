@@ -28,6 +28,7 @@ import {
   type PlatformDetailView,
   type PlatformFilter,
   type PlatformId,
+  type PostRecord,
   type PlatformRowView,
   type SummaryCardView,
   type Sparkline,
@@ -869,6 +870,21 @@ function buildCharts(
   };
 }
 
+export const DASHBOARD_NOTES = [
+  "Los seguidores totales suman plataformas distintas: puede haber usuarios repetidos y no equivalen a personas únicas.",
+  "El alcance se muestra como cuentas únicas del periodo cuando la plataforma lo facilita; nunca se suman alcances diarios.",
+  "Las visualizaciones de vídeo no incluyen las escuchas de audio de Spotify, que se contabilizan aparte.",
+  "La serie agregada solo suma plataformas con cobertura comparable; los días sin todos sus datos se muestran como hueco (nunca como cero).",
+  "Las variaciones solo se calculan cuando existe el periodo de comparación completo y la misma cobertura de plataformas.",
+  "Un guion largo (—) significa que la plataforma no facilita ese dato; nunca se sustituye por cero.",
+] as const;
+
+export function postsForPeriod(posts: readonly PostRecord[], period: DateWindow): PostRecord[] {
+  return posts
+    .filter((post) => post.date >= period.from && post.date <= period.to)
+    .sort((a, b) => (b.views ?? -1) - (a.views ?? -1));
+}
+
 /** Builds the full dashboard view model for a resolved period. */
 export function buildDashboardView(
   dataset: AnalyticsDataset,
@@ -923,9 +939,7 @@ export function buildDashboardView(
     ]),
   ) as Record<PlatformId, PlatformDetailView>;
 
-  const posts = dataset.posts
-    .filter((post) => post.date >= period.from && post.date <= period.to)
-    .sort((a, b) => (b.views ?? -1) - (a.views ?? -1));
+  const posts = postsForPeriod(dataset.posts, period);
 
   return {
     isDemo: dataset.isDemo,
@@ -951,14 +965,7 @@ export function buildDashboardView(
     demographics: dataset.demographics,
     charts: buildCharts(aggs, prevAggs, period, resolvedFilter),
     status: dataset.status,
-    notes: [
-      "Los seguidores totales suman plataformas distintas: puede haber usuarios repetidos y no equivalen a personas únicas.",
-      "El alcance se muestra como cuentas únicas del periodo cuando la plataforma lo facilita; nunca se suman alcances diarios.",
-      "Las visualizaciones de vídeo no incluyen las escuchas de audio de Spotify, que se contabilizan aparte.",
-      "La serie agregada solo suma plataformas con cobertura comparable; los días sin todos sus datos se muestran como hueco (nunca como cero).",
-      "Las variaciones solo se calculan cuando existe el periodo de comparación completo y la misma cobertura de plataformas.",
-      "Un guion largo (—) significa que la plataforma no facilita ese dato; nunca se sustituye por cero.",
-    ],
+    notes: [...DASHBOARD_NOTES],
   };
 }
 

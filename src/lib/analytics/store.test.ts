@@ -22,6 +22,8 @@ import {
   type StoreTable,
 } from "./store";
 import type { PlatformId, PlatformStatus } from "./types";
+import { loadStoredAudience, loadStoredContentPosts, loadStoredDataset } from "./index";
+import { addDays, buildCustomPeriod, previousWindow } from "./period";
 
 // ---------------------------------------------------------------------------
 // In-memory fake client (dependency-injected into the store factory)
@@ -172,6 +174,7 @@ class FakeTable implements StoreTable {
   }
 
   select(_columns: string): StoreQuery {
+    this.client.reads.push(this.table);
     return new FakeQuery(this.client, this.table, "select");
   }
 }
@@ -179,6 +182,7 @@ class FakeTable implements StoreTable {
 class FakeClient implements StoreClient {
   readonly tables: Record<string, Row[]> = {};
   readonly calls: WriteCall[] = [];
+  readonly reads: string[] = [];
   readonly errors = new Map<string, string>();
 
   from(table: string): StoreTable {
@@ -956,5 +960,79 @@ describe("error handling", () => {
         store.getPeriodReach("instagram", "2026-01-01", "2026-01-30"),
       ).rejects.toThrow(/getPeriodReach\(instagram,2026-01-01,2026-01-30\).*offline/);
     });
+  });
+});
+
+describe("route-specific analytics reads", () => {
+  const TODAY = "2026-12-16";
+  const OLDEST = addDays(TODAY, -399);
+  const post = (id: string, date: string | null, views: number | null): Row =>
+    ({ platform: "youtube", post_id: id, published_at: date, views });
+
+  test("content reads selected posts only, clipped to 400 days", async () => {
+    const client = new FakeClient();
+    const store = createAnalyticsStore(client);
+    client.setTableData(ANALYTICS_TABLES.posts, [
+      post("too-old", addDays(OLDEST, -1), 100),
+      post("oldest", OLDEST, 10),
+      post("oldest-null", OLDEST, null),
+      post("end", addDays(OLDEST, 1), 30),
+      post("outside", addDays(OLDEST, 2), 100),
+      post("undated", null, 100),
+    ]);
+    const period = buildCustomPeriod(addDays(OLDEST, -10), addDays(OLDEST, 1));
+    expect((await loadStoredContentPosts(TODAY, period, store)).map((row) => row.id))
+      .toEqual(["end", "oldest", "oldest-null"]);
+    expect(client.reads).toEqual([ANALYTICS_TABLES.posts]);
+    client.reads.length = 0;
+    const disjoint = buildCustomPeriod(addDays(OLDEST, -10), addDays(OLDEST, -1));
+    expect(await loadStoredContentPosts(TODAY, disjoint, store)).toEqual([]);
+    expect(client.reads).toEqual([]);
+  });
+
+  test("audience reads only demographics and platform status", async () => {
+    const client = new FakeClient();
+    const store = createAnalyticsStore(client);
+    client.setTableData(ANALYTICS_TABLES.demographics, [
+      { platform: "instagram", kind: "age", label: "25-34", share: 0.3 },
+    ]);
+    const view = await loadStoredAudience(store);
+    expect(view.demographics.instagram.age).toEqual([{ label: "25-34", share: 0.3 }]);
+    expect(view.status.instagram.state).toBe("not-connected");
+    expect(client.reads).toEqual([ANALYTICS_TABLES.demographics, ANALYTICS_TABLES.platformStatus]);
+  });
+
+  test("summary shares exact date-pair queries across platforms; preserves nulls and history", async () => {
+    const client = new FakeClient();
+    const store = createAnalyticsStore(client);
+    const period = buildCustomPeriod("2026-11-17", TODAY);
+    const previous = previousWindow(period);
+    const currentPair = { from_date: period.from, to_date: period.to };
+    const previousPair = { from_date: previous.from, to_date: previous.to };
+    client.setTableData(ANALYTICS_TABLES.periodReach, [
+      { ...currentPair, platform: "instagram", reach: 120 },
+      { ...currentPair, platform: "facebook", reach: null },
+      { ...previousPair, platform: "instagram", reach: 77 },
+      { ...currentPair, to_date: addDays(period.to, -1), platform: "youtube", reach: 999 },
+    ]);
+    client.setTableData(ANALYTICS_TABLES.periodExtras, [
+      { ...currentPair, platform: "spotify", extras: { streams: 20, saves: null } },
+      { ...previousPair, platform: "instagram", extras: { likes: 123 } },
+    ]);
+    client.setTableData(ANALYTICS_TABLES.daily, [
+      { day: addDays(OLDEST, -1), platform: "facebook", followers: 42, posts: 0 },
+      { day: OLDEST, platform: "facebook", followers: 73, posts: 0 },
+    ]);
+    const dataset = await loadStoredDataset(TODAY, store, [period, previous, period], period);
+    expect(client.reads.filter((table) => table === ANALYTICS_TABLES.periodReach)).toHaveLength(2);
+    expect(client.reads.filter((table) => table === ANALYTICS_TABLES.periodExtras)).toHaveLength(2);
+    expect(client.reads).toHaveLength(12);
+    expect(dataset.reach.instagram(period.from, period.to)).toBe(120);
+    expect(dataset.reach.instagram(previous.from, previous.to)).toBe(77);
+    expect(dataset.reach.facebook(period.from, period.to)).toBeNull();
+    expect(dataset.reach.youtube(period.from, period.to)).toBeNull();
+    expect(dataset.extras.spotify(period.from, period.to)).toEqual({ streams: 20, saves: null });
+    expect(dataset.extras.instagram(period.from, period.to)).toEqual({});
+    expect(dataset.series.facebook.days.map((row) => row.date)).toEqual([OLDEST]);
   });
 });

@@ -5,11 +5,11 @@ import AnalyticsHeader from "@/components/analytics/Header.astro";
 import Sidebar from "@/components/analytics/Sidebar.astro";
 import PlatformSprite from "@/components/analytics/PlatformSprite.astro";
 import { SECTION_LABELS, type LayoutSection } from "@/components/analytics/nav";
-import type { DashboardView } from "@/lib/analytics/types";
+import type { AnalyticsPageView } from "@/lib/analytics/types";
 
 interface Props {
   title: string;
-  view: DashboardView;
+  view: AnalyticsPageView;
   active?: LayoutSection;
   logoutRedirect?: string;
 }

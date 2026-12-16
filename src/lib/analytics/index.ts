@@ -1,34 +1,28 @@
 import { buildDemoDataset, buildEmptyDataset } from "./demo";
-import { todayInMadrid } from "./format";
-import { buildDashboardView } from "./metrics";
-import {
-  addDays,
-  previousWindow,
-  resolvePeriod,
-  type DateWindow,
-} from "./period";
+import { formatPeriodLabel, todayInMadrid } from "./format";
+import { buildDashboardView, DASHBOARD_NOTES, postsForPeriod } from "./metrics";
+import { addDays, previousWindow, resolvePeriod, type DateWindow } from "./period";
 import {
   assembleStoredDataset,
   getStore,
   isSupabaseConfigured,
+  postsInWindow,
   type AnalyticsStore,
   type AnalyticsStoreEnv,
-  type PeriodExtrasRow,
-  type PeriodReachRow,
 } from "./store";
 import {
-  PLATFORM_IDS,
   resolvePlatformFilter,
   type AnalyticsDataset,
+  type AnalyticsPageView,
   type DashboardView,
   type IsoDate,
   type PlatformId,
+  type PostRecord,
 } from "./types";
-
-/** Days of daily history fetched from the store (90d preset + comparison + sparklines). */
-export const STORE_HISTORY_DAYS = 400;
-
 import { serverEnv } from "./env";
+
+/** Days of raw history retained by dashboard reads. */
+export const STORE_HISTORY_DAYS = 400;
 
 function envFromRuntime(): AnalyticsStoreEnv {
   return serverEnv() as unknown as AnalyticsStoreEnv;
@@ -48,79 +42,133 @@ export function isDemoMode(env: AnalyticsStoreEnv = envFromRuntime()): boolean {
   return runtime.DEV === true;
 }
 
-async function loadStoredDataset(
-  today: IsoDate,
-  store: AnalyticsStore,
-  windows: readonly DateWindow[],
-): Promise<AnalyticsDataset> {
-  const from = addDays(today, -(STORE_HISTORY_DAYS - 1));
+type DateRange = Pick<DateWindow, "from" | "to">;
 
-  const [daily, posts, demographics, statuses] = await Promise.all([
-    store.getDatasetForDays(from, today),
-    store.getPosts(from, today),
+function historyRange(today: IsoDate): DateRange {
+  return { from: addDays(today, -(STORE_HISTORY_DAYS - 1)), to: today };
+}
+
+function postRange(today: IsoDate, window?: DateRange): DateRange | null {
+  const history = historyRange(today);
+  if (!window) return history;
+  const from = window.from > history.from ? window.from : history.from;
+  const to = window.to < history.to ? window.to : history.to;
+  return from <= to ? { from, to } : null;
+}
+
+type SummaryStore = Pick<AnalyticsStore,
+  "getDatasetForDays" | "getPosts" | "getDemographics" |
+  "getPlatformStatuses" | "getPeriodMetrics"
+>;
+
+export async function loadStoredDataset(
+  today: IsoDate,
+  store: SummaryStore,
+  windows: readonly DateWindow[],
+  postsWindow?: DateRange,
+): Promise<AnalyticsDataset> {
+  const history = historyRange(today);
+  const postDates = postRange(today, postsWindow);
+
+  // The sources provide deduplicated reach and extras only for exact date pairs.
+  // Read them concurrently with daily history and share each pair across platforms.
+  const uniqueWindows = new Map(
+    windows.map((window) => [`${window.from}|${window.to}`, window]),
+  );
+  const [daily, posts, demographics, statuses, periods] = await Promise.all([
+    store.getDatasetForDays(history.from, history.to),
+    postDates ? store.getPosts(postDates.from, postDates.to) : Promise.resolve([]),
     store.getDemographics(),
     store.getPlatformStatuses(),
-  ]);
-
-  // Reach and period extras are only valid for the exact window the source
-  // computed; prefetch the windows the view will ask for.
-  const uniqueWindows = new Map<string, DateWindow>();
-  for (const window of windows) {
-    uniqueWindows.set(`${window.from}|${window.to}`, window);
-  }
-  const periods = [...uniqueWindows.values()];
-
-  const [periodReach, periodExtras] = await Promise.all([
-    Promise.all(
-      periods.flatMap((window) =>
-        PLATFORM_IDS.map(async (platform): Promise<PeriodReachRow> => ({
-          platform,
-          fromDate: window.from,
-          toDate: window.to,
-          reach: await store.getPeriodReach(platform, window.from, window.to),
-        })),
-      ),
-    ),
-    Promise.all(
-      periods.flatMap((window) =>
-        PLATFORM_IDS.map(async (platform): Promise<PeriodExtrasRow> => ({
-          platform,
-          fromDate: window.from,
-          toDate: window.to,
-          extras: await store.getPeriodExtras(platform, window.from, window.to),
-        })),
-      ),
-    ),
+    Promise.all([...uniqueWindows.values()].map(({ from, to }) => store.getPeriodMetrics(from, to))),
   ]);
 
   return assembleStoredDataset({
     today,
-    window: { from, to: today },
+    window: history,
     daily,
     posts,
     demographics,
     statuses,
-    periodReach,
-    periodExtras,
+    periodReach: periods.flatMap((period) => period.reach),
+    periodExtras: periods.flatMap((period) => period.extras),
   });
 }
 
-/**
- * Loads the dataset for a given day.
- *
- * Priority: demo dataset (outside production), then persisted Supabase data
- * when configured, then the empty "sin datos" dataset.
- */
+export async function loadStoredContentPosts(
+  today: IsoDate,
+  period: DateWindow,
+  store: Pick<AnalyticsStore, "getPosts">,
+): Promise<PostRecord[]> {
+  const dates = postRange(today, period);
+  if (dates === null) return [];
+  const posts = await store.getPosts(dates.from, dates.to);
+  return postsForPeriod(postsInWindow(posts, dates.from, dates.to), period);
+}
+
+type AudienceData = Pick<AnalyticsDataset, "demographics" | "status">;
+
+export async function loadStoredAudience(
+  store: Pick<AnalyticsStore, "getDemographics" | "getPlatformStatuses">,
+): Promise<AudienceData> {
+  const [demographics, status] = await Promise.all([
+    store.getDemographics(),
+    store.getPlatformStatuses(),
+  ]);
+  return { demographics, status };
+}
+
 export async function loadDataset(
   today: IsoDate,
   windows: readonly DateWindow[] = [],
+  postsWindow?: DateRange,
 ): Promise<AnalyticsDataset> {
   const env = envFromRuntime();
   if (isDemoMode(env)) return buildDemoDataset(today);
-  if (!isSupabaseConfigured(env)) return buildEmptyDataset(today);
   const store = getStore(env);
   if (!store) return buildEmptyDataset(today);
-  return loadStoredDataset(today, store, windows);
+  return loadStoredDataset(today, store, windows, postsWindow);
+}
+
+function pageView(searchParams: URLSearchParams, env: AnalyticsStoreEnv): AnalyticsPageView {
+  const today = todayInMadrid();
+  const period = resolvePeriod(searchParams, today);
+  return {
+    today,
+    period,
+    periodLabel: formatPeriodLabel(period.from, period.to),
+    platformFilter: resolvePlatformFilter(searchParams),
+    isDemo: isDemoMode(env),
+  };
+}
+
+/** Placeholder routes use only date/filter metadata and never create a store. */
+export function getAnalyticsPageView(searchParams: URLSearchParams): AnalyticsPageView {
+  return pageView(searchParams, envFromRuntime());
+}
+
+export async function getAudienceView(
+  searchParams: URLSearchParams,
+): Promise<AnalyticsPageView & AudienceData & Pick<DashboardView, "notes">> {
+  const env = envFromRuntime();
+  const view = pageView(searchParams, env);
+  const store = view.isDemo ? null : getStore(env);
+  const { demographics, status } = store
+    ? await loadStoredAudience(store)
+    : view.isDemo ? buildDemoDataset(view.today) : buildEmptyDataset(view.today);
+  return { ...view, demographics, status, notes: [...DASHBOARD_NOTES] };
+}
+
+export async function getContentView(
+  searchParams: URLSearchParams,
+): Promise<AnalyticsPageView & Pick<DashboardView, "posts">> {
+  const env = envFromRuntime();
+  const view = pageView(searchParams, env);
+  const store = view.isDemo ? null : getStore(env);
+  const posts = store
+    ? await loadStoredContentPosts(view.today, view.period, store)
+    : view.isDemo ? postsForPeriod(buildDemoDataset(view.today).posts, view.period) : [];
+  return { ...view, posts };
 }
 
 /** Full view model for the requested period (server-side aggregation). */
@@ -130,7 +178,7 @@ export async function getDashboardView(
   const today = todayInMadrid();
   const period = resolvePeriod(searchParams, today);
   const platformFilter = resolvePlatformFilter(searchParams);
-  const dataset = await loadDataset(today, [period, previousWindow(period)]);
+  const dataset = await loadDataset(today, [period, previousWindow(period)], period);
   return buildDashboardView(dataset, period, platformFilter);
 }
 

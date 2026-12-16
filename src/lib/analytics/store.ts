@@ -800,6 +800,11 @@ export interface AnalyticsStore {
     from: IsoDate,
     to: IsoDate,
   ): Promise<Record<string, number | null>>;
+  /** All platforms' reach and extras for the exact date pair. */
+  getPeriodMetrics(from: IsoDate, to: IsoDate): Promise<{
+    reach: PeriodReachRow[];
+    extras: PeriodExtrasRow[];
+  }>;
   /** Posts with published_at inside the inclusive window. */
   getPosts(from: IsoDate, to: IsoDate): Promise<StoredPostRow[]>;
   getDemographics(): Promise<Record<PlatformId, PlatformDemographics>>;
@@ -1062,6 +1067,40 @@ export function createAnalyticsStore(client: StoreClient): AnalyticsStore {
         return parseExtrasValue(row.extras, "getPeriodExtras");
       } catch (error) {
         throw wrapError(`getPeriodExtras(${platform},${from},${to})`, error);
+      }
+    },
+
+    async getPeriodMetrics(from, to) {
+      try {
+        assertDateWindow(from, to, "getPeriodMetrics");
+        const [reachRows, extrasRows] = await Promise.all([
+          readMany(
+            client.from(ANALYTICS_TABLES.periodReach).select("platform,reach")
+              .eq("from_date", from).eq("to_date", to),
+            "getPeriodMetrics.reach",
+          ),
+          readMany(
+            client.from(ANALYTICS_TABLES.periodExtras).select("platform,extras")
+              .eq("from_date", from).eq("to_date", to),
+            "getPeriodMetrics.extras",
+          ),
+        ]);
+        return {
+          reach: reachRows.map((row) => ({
+            platform: assertPlatformId(readString(row, "platform", "getPeriodMetrics.reach")),
+            fromDate: from,
+            toDate: to,
+            reach: readNullableNumber(row, "reach", "getPeriodMetrics.reach"),
+          })),
+          extras: extrasRows.map((row) => ({
+            platform: assertPlatformId(readString(row, "platform", "getPeriodMetrics.extras")),
+            fromDate: from,
+            toDate: to,
+            extras: parseExtrasValue(row.extras, "getPeriodMetrics.extras"),
+          })),
+        };
+      } catch (error) {
+        throw wrapError(`getPeriodMetrics(${from},${to})`, error);
       }
     },
 

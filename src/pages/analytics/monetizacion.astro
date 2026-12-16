@@ -3,9 +3,9 @@ export const prerender = false;
 
 import AnalyticsLayout from "@/layouts/AnalyticsLayout.astro";
 import ConstructionPanel from "@/components/analytics/ConstructionPanel.astro";
-import { getDashboardView } from "@/lib/analytics/index";
+import { getAnalyticsPageView } from "@/lib/analytics/index";
 
-const view = await getDashboardView(Astro.url.searchParams);
+const view = await getAnalyticsPageView(Astro.url.searchParams);
 const subtitle = `${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
 ---
 

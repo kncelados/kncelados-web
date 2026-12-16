@@ -7,11 +7,11 @@ import {
   normalizeSection,
   type LayoutSection,
 } from "./nav";
-import type { DashboardView } from "@/lib/analytics/types";
+import type { AnalyticsPageView } from "@/lib/analytics/types";
 
 interface Props {
   active?: LayoutSection;
-  view: DashboardView;
+  view: AnalyticsPageView;
   logoutRedirect?: string;
 }
 

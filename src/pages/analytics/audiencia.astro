@@ -8,7 +8,7 @@ import Demographics from "@/components/analytics/Demographics.astro";
 import FooterNotes from "@/components/analytics/FooterNotes.astro";
 import PlatformLogo from "@/components/analytics/PlatformLogo.astro";
 import { formatShare } from "@/lib/analytics/format";
-import { getDashboardView } from "@/lib/analytics/index";
+import { getAudienceView } from "@/lib/analytics/index";
 import {
   AUDIENCE_STATE_LABELS,
   classifyAudienceState,
@@ -16,7 +16,7 @@ import {
 import { visiblePlatforms } from "@/components/analytics/nav";
 import type { DemographicShare } from "@/lib/analytics/types";
 
-const view = await getDashboardView(Astro.url.searchParams);
+const view = await getAudienceView(Astro.url.searchParams);
 const subtitle = `${view.periodLabel}${view.isDemo ? " · Datos de ejemplo" : ""}`;
 
 const platforms = visiblePlatforms(view.platformFilter);
