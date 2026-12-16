@@ -603,3 +603,19 @@ test("acepta las cabeceras nuevas de Spotify (Reproducciones, Código URI, Seman
   expect(result.daily.at(-1)?.views).toBe(100);
   expect(result.posts[0]?.postId).toBe("ABC123");
 });
+
+test("dos exportaciones del mismo tipo: se usa la más reciente y se omite la antigua", () => {
+  const oldAge = csv("Edad,Porcentaje total", "18-24,50\n25-34,50");
+  const newAge = csv("Edad,Porcentaje total", "18-22,40\n23-27,60");
+  const result = parseSpotifyCsvFiles(
+    [
+      { name: "AgeByGender_desde siempre.csv", text: oldAge, mtimeMs: 1000 },
+      { name: "AgeByGender_17-11-2026--16-12-2026.csv", text: newAge, mtimeMs: 2000 },
+    ],
+    { today: "2026-12-16" },
+  );
+  const ages = result.demographics.filter((d) => d.kind === "age").map((d) => d.label);
+  expect(ages.sort()).toEqual(["18-22", "23-27"]);
+  const skipped = result.files.find((f) => f.name.includes("desde siempre"));
+  expect(skipped?.error).toContain("antiguo");
+});

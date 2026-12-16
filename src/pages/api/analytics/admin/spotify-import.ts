@@ -124,7 +124,7 @@ export function createSpotifyImportHandlers(
           413,
         );
       }
-      files.push({ name: upload.name, text });
+      files.push({ name: upload.name, text, mtimeMs: upload.lastModified });
     }
 
     const now = options.now ? options.now() : new Date();

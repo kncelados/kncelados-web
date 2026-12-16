@@ -191,10 +191,14 @@ async function importCommand() {
     console.error("[spotify-sync] no hay CSV en la carpeta");
     process.exit(1);
   }
-  const files = names.map((name) => ({
-    name,
-    text: fs.readFileSync(path.join(dir, name), "utf8"),
-  }));
+  const files = names.map((name) => {
+    const full = path.join(dir, name);
+    return {
+      name,
+      text: fs.readFileSync(full, "utf8"),
+      mtimeMs: fs.statSync(full).mtimeMs,
+    };
+  });
   const root = process.cwd();
   const imp = await import(pathToFileURL(path.join(root, "src/lib/analytics/spotify-import.ts")).href);
   const storeMod = await import(pathToFileURL(path.join(root, "src/lib/analytics/store.ts")).href);

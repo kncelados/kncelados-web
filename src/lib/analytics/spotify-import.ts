@@ -44,6 +44,8 @@ export interface SpotifyImportFileReport {
 export interface SpotifyCsvFile {
   name: string;
   text: string;
+  /** Fecha de modificación (ms) para preferir el export más reciente del mismo tipo. */
+  mtimeMs?: number;
 }
 
 export interface ParseSpotifyCsvOptions {
@@ -420,6 +422,15 @@ function pctVariation(current: number | null, previous: number | null): number |
 const inWindow = (day: IsoDate, window: DateWindow): boolean =>
   day >= window.from && day <= window.to;
 
+/** Una sola fila por (platform, kind, label); la última gana. */
+function dedupeDemographics(rows: DemographicRow[]): DemographicRow[] {
+  const byKey = new Map<string, DemographicRow>();
+  for (const row of rows) {
+    byKey.set(`${row.platform}|${row.kind}|${row.label}`, row);
+  }
+  return [...byKey.values()];
+}
+
 export function parseSpotifyCsvFiles(
   files: readonly SpotifyCsvFile[],
   options: ParseSpotifyCsvOptions = {},
@@ -429,9 +440,50 @@ export function parseSpotifyCsvFiles(
   const report: SpotifyImportFileReport[] = [];
   let importedFiles = 0;
 
+  // Si hay varias exportaciones del mismo tipo (p. ej. una carpeta con CSV
+  // antiguos y nuevos mezclados), sólo se procesa la más reciente por `mtimeMs`
+  // (a igualdad, la última de la lista). Las demás se reportan como omitidas.
+  const skippedOlder = new Map<string, { winner: string; kind: SpotifyImportFileKind }>();
+  {
+    const bestByKind = new Map<SpotifyImportFileKind, { name: string; mtime: number }>();
+    for (const probe of files) {
+      let probeTable: Table | null = null;
+      try {
+        if (!isBinaryLike(probe.text) && probe.text.trim().length > 0) {
+          probeTable = buildTable(parseCsv(probe.text));
+        }
+      } catch {
+        probeTable = null;
+      }
+      if (!probeTable) continue;
+      const probeKind = detectKind(probeTable);
+      if (probeKind === "unknown" || probeKind === "apps") continue;
+      const mtime = probe.mtimeMs ?? 0;
+      const current = bestByKind.get(probeKind);
+      if (!current) {
+        bestByKind.set(probeKind, { name: probe.name, mtime });
+      } else if (mtime >= current.mtime) {
+        skippedOlder.set(current.name, { winner: probe.name, kind: probeKind });
+        bestByKind.set(probeKind, { name: probe.name, mtime });
+      } else {
+        skippedOlder.set(probe.name, { winner: current.name, kind: probeKind });
+      }
+    }
+  }
+
   for (const file of files) {
     const name = file.name;
     const text = file.text;
+    const olderReason = skippedOlder.get(name);
+    if (olderReason) {
+      report.push({
+        name,
+        kind: olderReason.kind,
+        rows: 0,
+        error: `Export antiguo ignorado: se usa el más reciente del mismo tipo (${olderReason.winner}).`,
+      });
+      continue;
+    }
     if (isBinaryLike(text)) {
       report.push({
         name,
@@ -784,7 +836,7 @@ export function parseSpotifyCsvFiles(
     daily,
     periodWindows,
     posts,
-    demographics: parsed.demographics,
+    demographics: dedupeDemographics(parsed.demographics),
     statusMessage,
     files: report,
   };
