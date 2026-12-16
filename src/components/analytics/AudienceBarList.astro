@@ -1,0 +1,38 @@
+---
+import Icon from "./Icon.astro";
+import { formatShare } from "@/lib/analytics/format";
+import type { DemographicShare } from "@/lib/analytics/types";
+interface Props { items: DemographicShare[]; kind: "countries" | "cities"; label: string }
+const { items, kind, label } = Astro.props;
+const ranked = [...items].sort((a, b) => b.share - a.share);
+const first = ranked.slice(0, 5);
+const rest = ranked.slice(5);
+const barWidth = (share: number) => Math.max(0, Math.min(100, share * 100)).toFixed(1) + "%";
+---
+<ul class="an-bar-list" aria-label={"Principales " + label}>
+  {first.map((item) => (
+    <li class:list={["an-bar-row", "an-bar-row--" + kind]}>
+      <span class="an-bar-label" title={item.label}>{item.label}</span>
+      <span class="an-bar-track" style={"--w:" + barWidth(item.share)} aria-hidden="true" />
+      <span class="an-bar-value">{formatShare(item.share)}</span>
+    </li>
+  ))}
+</ul>
+{rest.length > 0 && (
+  <details class="an-audience-more">
+    <summary class="an-btn-more">
+      <span class="an-audience-more-show">Ver más<span class="an-audience-more-label">{" " + label}</span></span>
+      <span class="an-audience-more-hide">Ver menos<span class="an-audience-more-label">{" " + label}</span></span>
+      <Icon name="chevron-down" size={14} />
+    </summary>
+    <ul class="an-bar-list" aria-label={"Más " + label}>
+      {rest.map((item) => (
+        <li class:list={["an-bar-row", "an-bar-row--" + kind]}>
+          <span class="an-bar-label" title={item.label}>{item.label}</span>
+          <span class="an-bar-track" style={"--w:" + barWidth(item.share)} aria-hidden="true" />
+          <span class="an-bar-value">{formatShare(item.share)}</span>
+        </li>
+      ))}
+    </ul>
+  </details>
+)}

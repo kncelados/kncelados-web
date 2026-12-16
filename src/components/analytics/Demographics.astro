@@ -1,5 +1,6 @@
 ---
 import Icon from "./Icon.astro";
+import AudienceBarList from "./AudienceBarList.astro";
 import PlatformLogo from "./PlatformLogo.astro";
 import { formatDateLong, formatDateTime, formatShare } from "@/lib/analytics/format";
 import {
@@ -276,20 +277,7 @@ const audState = (platform: PlatformId) => {
                         países para esta plataforma.
                       </p>
                     ) : (
-                      <ul class="an-bar-list">
-                        {entry.countries.map((item) => (
-                          <li class="an-bar-row an-bar-row--countries">
-                            <span class="an-bar-label">{item.label}</span>
-                            <span
-                              class="an-bar-track"
-                              style={`--w:${barWidth(item.share)}`}
-                            />
-                            <span class="an-bar-value">
-                              {formatShare(item.share)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <AudienceBarList items={entry.countries} kind="countries" label="países" />
                     )}
                   </div>
 
@@ -301,20 +289,7 @@ const audState = (platform: PlatformId) => {
                         ciudades para esta plataforma.
                       </p>
                     ) : (
-                      <ul class="an-bar-list">
-                        {entry.cities.map((item) => (
-                          <li class="an-bar-row an-bar-row--cities">
-                            <span class="an-bar-label">{item.label}</span>
-                            <span
-                              class="an-bar-track"
-                              style={`--w:${barWidth(item.share)}`}
-                            />
-                            <span class="an-bar-value">
-                              {formatShare(item.share)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <AudienceBarList items={entry.cities} kind="cities" label="ciudades" />
                     )}
                   </div>
 

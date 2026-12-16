@@ -4016,3 +4016,14 @@ html {
 
 .an-featured-metric .an-icon { color: var(--an-text-2); }
 .an-featured-metric[data-metric="views"] .an-icon { color: #aeabff; }
+
+/* Keep geographical rankings compact without giving the card its own scroll. */
+.an-audience-more { margin-top: 10px; }
+.an-audience-more > summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; min-height: 36px; }
+.an-audience-more > summary::-webkit-details-marker { display: none; }
+.an-audience-more > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.an-audience-more > .an-bar-list { margin-top: 10px; }
+.an-audience-more-hide, .an-audience-more[open] .an-audience-more-show { display: none; }
+.an-audience-more[open] .an-audience-more-hide { display: inline; }
+.an-audience-more[open] > summary svg { transform: rotate(180deg); }
+.an-audience-more-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
