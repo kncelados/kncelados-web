@@ -15,6 +15,7 @@
 
 import type { APIContext, APIRoute } from "astro";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { serverEnv } from "@/lib/analytics/env";
 import {
   readCronSecret,
   runCollect,
@@ -25,7 +26,7 @@ import type { CollectEnv } from "@/lib/analytics/providers/types";
 export const prerender = false;
 
 export interface CronHandlerOptions {
-  /** Env bag (defaults to `import.meta.env` read at request time). */
+  /** Env bag (defaults to the runtime server env read at request time). **/
   env?: Record<string, unknown>;
   /** Injectable collector for tests (defaults to `runCollect`). */
   runCollectImpl?: (
@@ -70,7 +71,7 @@ export function createCronHandlers(options: CronHandlerOptions = {}) {
   let inProgress = false;
 
   const handleRequest = async (request: Request): Promise<Response> => {
-    const env = (options.env ?? import.meta.env) as unknown as Record<
+    const env = (options.env ?? serverEnv()) as unknown as Record<
       string,
       unknown
     >;

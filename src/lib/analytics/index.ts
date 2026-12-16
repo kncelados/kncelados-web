@@ -27,8 +27,10 @@ import {
 /** Days of daily history fetched from the store (90d preset + comparison + sparklines). */
 export const STORE_HISTORY_DAYS = 400;
 
+import { serverEnv } from "./env";
+
 function envFromRuntime(): AnalyticsStoreEnv {
-  return import.meta.env as unknown as AnalyticsStoreEnv;
+  return serverEnv() as unknown as AnalyticsStoreEnv;
 }
 
 /**
@@ -38,10 +40,11 @@ function envFromRuntime(): AnalyticsStoreEnv {
  * switches the dashboard to stored data unless ANALYTICS_DEMO_MODE=true.
  */
 export function isDemoMode(env: AnalyticsStoreEnv = envFromRuntime()): boolean {
-  if (import.meta.env.VERCEL_ENV === "production") return false;
-  if (import.meta.env.ANALYTICS_DEMO_MODE === "true") return true;
+  const runtime = serverEnv();
+  if (runtime.VERCEL_ENV === "production") return false;
+  if (runtime.ANALYTICS_DEMO_MODE === "true") return true;
   if (isSupabaseConfigured(env)) return false;
-  return import.meta.env.DEV === true;
+  return runtime.DEV === true;
 }
 
 async function loadStoredDataset(

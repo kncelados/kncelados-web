@@ -1,5 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
 import { getSessionFromCookieHeader } from "@/lib/analytics/auth";
+import { serverEnv } from "@/lib/analytics/env";
 
 const ANALYTICS_ROOT = "/analytics";
 const LOGIN_PATH = "/analytics/login";
@@ -56,7 +57,7 @@ function withPrivateHeaders(response: Response): Response {
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
-  const env = import.meta.env;
+  const env = serverEnv();
 
   if (!isAnalyticsPath(pathname)) return next();
 

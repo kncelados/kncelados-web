@@ -1,4 +1,5 @@
 import type { APIContext, APIRoute } from "astro";
+import { serverEnv } from "@/lib/analytics/env";
 import {
   SESSION_MAX_AGE_SECONDS,
   buildSessionCookie,
@@ -107,7 +108,7 @@ const getClientIp = (context: APIContext): string => {
 export const POST: APIRoute = async (context) => {
   const { request } = context;
   const htmlMode = wantsHtmlResponse(request);
-  const config = readAuthConfig(import.meta.env);
+  const config = readAuthConfig(serverEnv());
 
   if (!config) {
     return htmlMode
@@ -160,7 +161,7 @@ export const POST: APIRoute = async (context) => {
     secret: config.secret,
   });
   const secure =
-    import.meta.env.PROD === true || context.url.protocol === "https:";
+    serverEnv().PROD === true || context.url.protocol === "https:";
   const headers = { "Set-Cookie": buildSessionCookie(token, { secure }) };
 
   if (htmlMode) return seeOther(DASHBOARD_PATH, headers);

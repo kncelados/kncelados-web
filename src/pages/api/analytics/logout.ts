@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { buildClearSessionCookie } from "@/lib/analytics/auth";
+import { serverEnv } from "@/lib/analytics/env";
 
 export const prerender = false;
 
@@ -29,7 +30,7 @@ const wantsHtmlResponse = (request: Request): boolean => {
 
 /** Cierre de sesión idempotente: funciona con o sin sesión válida. */
 export const POST: APIRoute = ({ request, url }) => {
-  const secure = import.meta.env.PROD === true || url.protocol === "https:";
+  const secure = serverEnv().PROD === true || url.protocol === "https:";
   const headers = {
     "Set-Cookie": buildClearSessionCookie({ secure }),
   };
