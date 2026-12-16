@@ -442,7 +442,7 @@ export const SPOTIFY_METRICS: PlatformMetricSpec[] = [
     format: "integer",
     derived: "followers",
     state: "manual",
-    note: "Acumulado de altas diarias de seguidores exportadas desde 2023-11-28 (CSV de Spotify for Creators).",
+    note: "Total acumulado diario de seguidores exportado por Spotify for Creators (CSV de Engagement; en días sin dato se arrastra el último total conocido).",
   },
   {
     id: "listeners",

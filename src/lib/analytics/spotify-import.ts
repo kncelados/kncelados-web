@@ -61,8 +61,6 @@ export interface SpotifyImportResult {
 }
 
 const PLATFORM: PlatformId = "spotify";
-const FIRST_FOLLOWERS_NOTE_DATE = "2023-11-28";
-
 // ---------------------------------------------------------------------------
 // Small robust CSV reader (quoted fields, BOM, CRLF)
 // ---------------------------------------------------------------------------
@@ -667,7 +665,7 @@ export function parseSpotifyCsvFiles(
   const engagementDays = [...parsed.engagement.keys()].sort();
   const firstEngagementDay = engagementDays[0] ?? null;
 
-  let cumulativeFollowers: number | null = null;
+  let lastFollowSnapshot: number | null = null;
   const followersByDay = new Map<IsoDate, number | null>();
   if (firstEngagementDay !== null) {
     for (const day of sortedDays) {
@@ -676,10 +674,12 @@ export function parseSpotifyCsvFiles(
         continue;
       }
       const entry = parsed.engagement.get(day);
-      if (entry && entry.followers !== null) {
-        cumulativeFollowers = (cumulativeFollowers ?? 0) + entry.followers;
+      // `Seguidores` es el TOTAL acumulado que exporta Spotify (no altas del día);
+      // los días con 0 o sin valor arrastran el último total conocido.
+      if (entry && entry.followers !== null && entry.followers > 0) {
+        lastFollowSnapshot = entry.followers;
       }
-      followersByDay.set(day, cumulativeFollowers);
+      followersByDay.set(day, lastFollowSnapshot);
     }
   }
 
@@ -767,8 +767,8 @@ export function parseSpotifyCsvFiles(
 export function buildStatusMessage(fileCount: number, today: IsoDate): string {
   return (
     `Importado desde CSV de Spotify for Creators (${fileCount} ficheros) — ${today}. ` +
-    `Seguidores: acumulado de altas diarias exportadas desde ${FIRST_FOLLOWERS_NOTE_DATE} ` +
-    "(no es el total real si hubo altas no exportadas). " +
+    `Seguidores: total acumulado diario exportado por Spotify for Creators ` +
+    "(en días sin dato se arrastra el último total conocido). " +
     "Oyentes: media de audiencia diaria única (los únicos diarios no se suman entre días). " +
     "Horas de consumo: suma de horas diarias del CSV. " +
     "Retención: media semanal exportada. " +

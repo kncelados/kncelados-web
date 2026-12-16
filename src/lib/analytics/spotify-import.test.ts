@@ -102,7 +102,7 @@ describe("rendimiento y engagement diarios", () => {
       "2023-11-30",
     ]);
     expect(result.daily.map((row) => row.views)).toEqual([7, 16, 7]);
-    expect(result.daily.map((row) => row.followers)).toEqual([9, 23, 39]);
+    expect(result.daily.map((row) => row.followers)).toEqual([9, 14, 16]);
     expect(result.daily.map((row) => row.posts)).toEqual([0, 0, 0]);
     expect(result.daily.every((row) => row.platform === "spotify")).toBe(true);
     expect(result.daily.every((row) => row.reach === null)).toBe(true);
@@ -551,7 +551,7 @@ describe("detección de ficheros y omisiones", () => {
     expect(result.statusMessage).toContain(
       "Importado desde CSV de Spotify for Creators (12 ficheros) — 2026-01-10",
     );
-    expect(result.statusMessage).toContain("2023-11-28");
+    expect(result.statusMessage).toContain("total acumulado diario");
     expect(result.statusMessage).toContain("media de audiencia diaria");
   });
 

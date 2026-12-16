@@ -483,8 +483,7 @@ cabecera, no por el nombre.
 
 - `analytics_metric_daily` (plataforma `spotify`): `views` = `Escuchas (en Spotify)`
   diarias de Performance (o `Escuchas y descargas` si falta la columna de Spotify; si no
-  hay ninguna, `null`); `followers` = acumulado de `Seguidores` de Engagement (altas
-  diarias); `posts` = episodios por `Fecha de publicación` (0 en el resto de días);
+  hay ninguna, `null`); `followers` = total acumulado diario de `Seguidores` de Engagement (en días sin dato se arrastra el último total conocido); `posts` = episodios por `Fecha de publicación` (0 en el resto de días);
   `extras` diarios: `listeners` = `Audiencia` de Performance, `impressions` =
   Daily Impressions, `consumptionHours` = `Tiempo de consumo (horas)` de Engagement;
   `reach` queda `null`.
@@ -512,8 +511,8 @@ cabecera, no por el nombre.
 
 ### Notas de integridad (S14)
 
-- **Seguidores**: es el acumulado de las altas diarias exportadas desde 2023-11-28; no
-  es necesariamente el total real de seguidores si hubo altas no exportadas.
+- **Seguidores**: es el total acumulado diario que exporta Spotify for Creators; en los
+  días sin dato (o con 0) se arrastra el último total conocido.
 - **Oyentes**: la métrica de periodo es la **media de audiencia diaria** del CSV; los
   únicos diarios **no se suman** entre días (sumar únicos diarios inventaría una audiencia
   mayor que la real).
