@@ -1,0 +1,105 @@
+---
+import Icon from "./Icon.astro";
+import PlatformLogo from "./PlatformLogo.astro";
+import { formatDateLong, formatDateShort } from "@/lib/analytics/format";
+import { postMetricParts, postTypeIcon, postTypeLabel } from "@/lib/analytics/ui";
+import { getPlatform, type PostRecord } from "@/lib/analytics/types";
+
+interface Props {
+  post: PostRecord;
+  hidden?: boolean;
+}
+
+const { post, hidden = false } = Astro.props;
+const platform = getPlatform(post.platform);
+const portrait = post.type === "reel" || post.type === "short" || post.type === "story";
+const icons = {
+  views: "eye",
+  likes: "heart",
+  comments: "message",
+  shares: "share",
+  engagement: "trend",
+} as const;
+const metrics = postMetricParts(post);
+---
+
+<article
+  class="an-featured-post"
+  data-post-card
+  data-platform={post.platform}
+  data-views={post.views ?? ""}
+  data-date={post.date}
+  hidden={hidden}
+>
+  <div class:list={["an-featured-cover", { "is-portrait": portrait, "has-thumbnail": !!post.thumbnail }]}>
+    {
+      post.thumbnail ? (
+        <img
+          src={post.thumbnail}
+          alt=""
+          width="270"
+          height="480"
+          loading="lazy"
+          decoding="async"
+        />
+      ) : (
+        <span class="an-featured-placeholder" aria-hidden="true">
+          <Icon name={postTypeIcon(post.type)} size={30} />
+        </span>
+      )
+    }
+    <span class="an-featured-platform">
+      <PlatformLogo platform={post.platform} />
+      <span>{platform.name}</span>
+    </span>
+    <span class="an-featured-format">{postTypeLabel(post.type)}</span>
+    {
+      post.url && (
+        <>
+          <a
+            class="an-featured-open"
+            href={post.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Abrir «${post.title}» en ${platform.name}`}
+          >
+            <Icon name={portrait || post.type === "video" ? "play" : "external"} size={15} />
+          </a>
+          <button
+            type="button"
+            class="an-featured-copy an-has-tip an-tip--end"
+            data-copy-url={post.url}
+            data-tip="Copiar enlace"
+            aria-label="Copiar enlace"
+          >
+            <Icon name="copy" size={14} />
+          </button>
+        </>
+      )
+    }
+  </div>
+
+  <div class="an-featured-body">
+    <h3 class="an-featured-title" title={post.title}>{post.title}</h3>
+    <time class="an-featured-date" datetime={post.date} title={formatDateLong(post.date)}>
+      {formatDateShort(post.date)}
+    </time>
+    {
+      metrics.length > 0 && (
+        <ul class="an-featured-metrics" aria-label="Métricas">
+          {metrics.map((metric) => (
+            <li
+              class="an-featured-metric"
+              data-metric={metric.id}
+              title={`${metric.label}: ${metric.value}`}
+            >
+              <Icon name={icons[metric.id]} size={14} />
+              <span class="an-sr-only">{metric.label}: </span>
+              <span>{metric.value}</span>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </div>
+</article>

@@ -379,7 +379,7 @@ function initTopPosts(): void {
   if (!root) return;
   const list = root.querySelector<HTMLElement>("[data-posts-list]");
   if (!list) return;
-  const rows = Array.from(list.querySelectorAll<HTMLElement>(".an-post"));
+  const rows = Array.from(list.querySelectorAll<HTMLElement>("[data-post-card]"));
   if (rows.length === 0) return;
 
   const filterSelect = root.querySelector<HTMLSelectElement>(

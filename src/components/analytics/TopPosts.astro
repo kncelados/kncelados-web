@@ -1,5 +1,5 @@
 ---
-import PostRow from "./PostRow.astro";
+import FeaturedPost from "./FeaturedPost.astro";
 import { PLATFORMS, type PlatformFilter, type PostRecord } from "@/lib/analytics/types";
 
 interface Props {
@@ -19,7 +19,7 @@ const hasPosts = posts.length > 0;
 const showMore = posts.length > INITIAL;
 ---
 
-<section class="an-card an-posts-card" data-posts-root aria-labelledby="top-posts-heading">
+<section class="an-card an-posts-card an-featured-posts" data-posts-root aria-labelledby="top-posts-heading">
   <div class="an-section-head">
     <h2 class="an-section-title" id="top-posts-heading">
       Publicaciones destacadas
@@ -58,9 +58,9 @@ const showMore = posts.length > INITIAL;
   {
     hasPosts ? (
       <>
-        <div class="an-posts-list" data-posts-list>
+        <div class="an-featured-grid" data-posts-list>
           {posts.map((post, index) => (
-            <PostRow post={post} hidden={index >= INITIAL} />
+            <FeaturedPost post={post} hidden={index >= INITIAL} />
           ))}
         </div>
         <p class="an-empty" data-posts-empty hidden>
