@@ -35,6 +35,8 @@ const FULL_ENV = {
   GOOGLE_CLIENT_ID: "client-id",
   GOOGLE_CLIENT_SECRET: "client-secret",
   YT_CHANNEL_ID: "channel",
+  TIKTOK_CLIENT_KEY: "tiktok-key",
+  TIKTOK_CLIENT_SECRET: "tiktok-secret",
   CRON_SECRET: "cron-secret",
 };
 
@@ -165,6 +167,7 @@ function stubCollectors(
     instagram: async () => stubCollection("instagram", [TODAY]),
     facebook: async () => stubCollection("facebook", [TODAY]),
     youtube: async () => stubCollection("youtube", [TODAY]),
+    tiktok: async () => stubCollection("tiktok", [TODAY]),
     ...overrides,
   };
 }
@@ -272,10 +275,11 @@ describe("collect orchestrator", () => {
         instagram: capture("instagram"),
         facebook: capture("facebook"),
         youtube: capture("youtube"),
+        tiktok: capture("tiktok"),
       }),
     });
 
-    for (const platform of ["instagram", "facebook", "youtube"] as const) {
+    for (const platform of ["instagram", "facebook", "youtube", "tiktok"] as const) {
       expect(seen.get(platform)?.since).toBe("2025-12-16");
       expect(seen.get(platform)?.windows.map((window) => window.preset)).toEqual([
         "7d",
@@ -313,6 +317,7 @@ describe("collect orchestrator", () => {
     expect(Object.keys(report.platform).sort()).toEqual([
       "facebook",
       "instagram",
+      "tiktok",
       "youtube",
     ]);
     expect(report.platform.instagram).toEqual({
@@ -322,10 +327,11 @@ describe("collect orchestrator", () => {
     });
     expect(report.platform.facebook).toEqual({ state: "ok", daysWritten: 1 });
     expect(report.platform.youtube).toEqual({ state: "ok", daysWritten: 2 });
+    expect(report.platform.tiktok).toEqual({ state: "ok", daysWritten: 1 });
 
     // Instagram never wrote data rows, only its error status preserving lastUpdated.
     const dailyCalls = (store.args.upsertDaily ?? []) as unknown[][];
-    expect(dailyCalls).toHaveLength(2);
+    expect(dailyCalls).toHaveLength(3);
     const statuses = (store.args.setPlatformStatus ?? []) as Array<{
       platform: PlatformId;
       state: string;
@@ -343,6 +349,48 @@ describe("collect orchestrator", () => {
       lastUpdated: NOW.toISOString(),
       message: "nota de prueba",
     });
+  });
+
+  test("isolates a TikTok failure from the other platforms", async () => {
+    const store = createSpyStore({
+      statuses: {
+        tiktok: {
+          platform: "tiktok",
+          state: "ok",
+          source: "api",
+          lastUpdated: "2026-03-14T09:00:00.000Z",
+        },
+      },
+    });
+    const report = await runCollect(FULL_ENV, {
+      now: NOW,
+      store,
+      log: () => {},
+      collectors: stubCollectors({
+        tiktok: async () => {
+          throw new Error("TikTok caído");
+        },
+      }),
+    });
+
+    expect(report.platform.tiktok).toEqual({
+      state: "error",
+      daysWritten: 0,
+      error: "TikTok caído",
+    });
+    expect(report.platform.instagram).toEqual({ state: "ok", daysWritten: 1 });
+    expect(report.platform.facebook).toEqual({ state: "ok", daysWritten: 1 });
+    expect(report.platform.youtube).toEqual({ state: "ok", daysWritten: 1 });
+    const statuses = (store.args.setPlatformStatus ?? []) as Array<{
+      platform: PlatformId;
+      state: string;
+      lastUpdated: string | null;
+      message: string | null;
+    }>;
+    const tiktokStatus = statuses.find((status) => status.platform === "tiktok");
+    expect(tiktokStatus?.state).toBe("error");
+    expect(tiktokStatus?.lastUpdated).toBe("2026-03-14T09:00:00.000Z");
+    expect(tiktokStatus?.message).toBe("TikTok caído");
   });
 
   test("re-fetch window is computed per platform from the last stored day", async () => {
@@ -434,6 +482,7 @@ describe("collect orchestrator", () => {
         instagram: { state: "ok", daysWritten: 2 },
         facebook: { state: "ok", daysWritten: 1 },
         youtube: { state: "ok", daysWritten: 1 },
+        tiktok: { state: "ok", daysWritten: 1 },
       },
     });
 
@@ -448,7 +497,7 @@ describe("collect orchestrator", () => {
       "upsertDemographics",
       "setPlatformStatus",
     ];
-    expect(writeCalls).toEqual([...perPlatform, ...perPlatform, ...perPlatform]);
+    expect(writeCalls).toEqual([...perPlatform, ...perPlatform, ...perPlatform, ...perPlatform]);
 
     const statuses = (store.args.setPlatformStatus ?? []) as Array<{
       platform: PlatformId;
@@ -457,7 +506,7 @@ describe("collect orchestrator", () => {
       lastUpdated: string | null;
       message: string | null;
     }>;
-    for (const platform of ["instagram", "facebook", "youtube"] as const) {
+    for (const platform of ["instagram", "facebook", "youtube", "tiktok"] as const) {
       const status = statuses.find((entry) => entry.platform === platform);
       expect(status).toEqual({
         platform,
@@ -486,6 +535,7 @@ describe("collect orchestrator", () => {
           instagram: counting,
           facebook: counting,
           youtube: counting,
+          tiktok: counting,
         }),
       },
     );
@@ -494,6 +544,7 @@ describe("collect orchestrator", () => {
       instagram: { state: "not-connected", daysWritten: 0 },
       facebook: { state: "not-connected", daysWritten: 0 },
       youtube: { state: "not-connected", daysWritten: 0 },
+      tiktok: { state: "not-connected", daysWritten: 0 },
     });
     expect(store.args.upsertDaily).toBeUndefined();
     const statuses = (store.args.setPlatformStatus ?? []) as Array<{
@@ -501,7 +552,7 @@ describe("collect orchestrator", () => {
       source: string;
       lastUpdated: string | null;
     }>;
-    expect(statuses).toHaveLength(3);
+    expect(statuses).toHaveLength(4);
     for (const status of statuses) {
       expect(status.state).toBe("not-connected");
       expect(status.source).toBe("none");
@@ -526,6 +577,7 @@ describe("collect orchestrator", () => {
     });
     expect(report.platform.facebook.state).toBe("error");
     expect(report.platform.youtube.state).toBe("error");
+    expect(report.platform.tiktok.state).toBe("error");
   });
 
   test("throws when Supabase is not configured and no store is injected", async () => {
@@ -666,6 +718,7 @@ describe("collect orchestrator", () => {
       collectors: {
         instagram: async () => stubCollection("instagram", [TODAY]),
         facebook: async () => stubCollection("facebook", [TODAY]),
+        tiktok: async () => stubCollection("tiktok", [TODAY]),
       },
     });
 

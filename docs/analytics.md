@@ -171,19 +171,58 @@ Reglas comunes a todas las plataformas:
 
 ### TikTok
 
+- **Estado**: colector implementado en `src/lib/analytics/providers/tiktok.ts`
+  (Business Accounts API v1.3, con tests de fixtures sin red). Sigue pendiente la
+  **aprobación de la app** y cargar **credenciales reales**; sin
+  `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` la plataforma queda `Sin conectar`
+  con el mensaje genérico de integración no configurada.
 - **App**: crear una app en TikTok for Developers (developers.tiktok.com) con
   Login Kit y aprobación de la TikTok API. Para métricas diarias hace falta la
   **Business Accounts API** (portal de TikTok for Business): scope «TikTok Accounts»,
   autorización del titular de la cuenta y, desde el 2026-03-20, presentar el
   formulario de solicitud de acceso a Accounts API antes de enviar la app o ampliar
   el scope. El nivel de cuenta exigido no está documentado: verificarlo.
-- **Credenciales**: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`.
-- **Scopes (Display)**: `user.info.basic`, `user.info.profile`, `user.info.stats`,
-  `video.list`.
+- **Credenciales**: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` (obligatorias).
+  Opcional: `TIKTOK_REFRESH_TOKEN` para usar `grant_type=refresh_token`; si falta,
+  el colector pide el token con `grant_type=client_credentials`.
+- **Endpoints consultados** (base `https://business-api.tiktok.com/open_api/v1.3`):
+  - `POST /oauth2/token/` (token de acceso en caché por proceso; nunca se
+    registra ni se persiste);
+  - `GET /user/info/` con `fields=follower_count,likes_count,video_count`;
+  - `GET /video/list/` paginado con
+    `fields=item_id,title,view_count,like_count,comment_count,share_count,create_time,cover_image_url,share_url`
+    (20 por página, tope de 20 páginas con nota de truncado).
+- **Qué escribe**:
+  - **Seguidores**: instantánea de hoy con `follower_count`; los días anteriores
+    quedan `null` porque la API no da serie histórica diaria en esta colecta y
+    nunca se inventa.
+  - **Publicaciones**: vídeos de los últimos 90 días como `type: "short"`, fecha
+    derivada de `create_time` en Europe/Madrid, `views`/`likes`/`comments`/`shares`
+    y `engagementRate = (likes + comments + shares) / views × 100`; miniatura y URL
+    cuando vienen (`cover_image_url`, `share_url`), el resto `null`.
+  - **Extras de periodo (7/30/90)**: suma de los acumulados por vídeo publicados
+    dentro de cada ventana (`views`, `likes`, `comments`, `shares`,
+    `engagementRate`); `profileVisits`, `avgWatchTime` y `completionRate` quedan
+    `null` porque requieren endpoints de insights no consultados.
+  - **Serie diaria de visualizaciones**: siempre `null`; nunca se reparte el
+    acumulado por vídeo por días. El mensaje de estado lo explica.
+  - **Alcance de periodo**: siempre `null`; solo hay alcance por vídeo y sumarlo
+    duplicaría usuarios.
+- **Fallos parciales**: si `user/info` o `video/list` falla y el otro responde, se
+  guardan los datos disponibles y el estado incluye «Recolecta parcial: …». Un
+  fallo de autenticación o de ambas llamadas deja la plataforma en `error`.
 - **Revisión de app**: obligatoria (Login Kit + aprobación de TikTok API; Accounts API
   añade su propio formulario y revisión).
 - **Límites**: Display 600 req/min por endpoint; Accounts API 40 QPM por cuenta
-  autorizada y endpoint y 600 QPM combinadas por app (plan básico).
+  autorizada y endpoint y 600 QPM combinadas por app (plan básico). El colector
+  usa un único reintento con espera creciente en `429`/`5xx` (helper HTTP común).
+- **Colecta manual**: `curl -i -X POST -H "Authorization: Bearer $CRON_SECRET" https://www.kncelados.com/api/cron/analytics`
+  (en local: `curl -i "http://localhost:4321/api/cron/analytics?secret=$CRON_SECRET"`).
+  Pruebas sin red del proveedor: `bun test src/lib/analytics/providers/tiktok.test.ts`.
+- **Pendiente**: aprobación de la app y credenciales reales; verificar en la cuenta
+  real los campos devueltos al conectar; visitas al perfil, tiempo medio de
+  visualización, porcentaje de finalización, demografía y series diarias siguen
+  necesitando endpoints de insights adicionales que este colector no consulta.
 
 ### YouTube
 
@@ -281,14 +320,14 @@ disponible; nunca se muestra 0.
 
 | Métrica | Estado | Origen y motivo |
 |---|---|---|
-| Seguidores | API | `follower_count` (Display API) |
-| Crecimiento | Parcial | Altas y bajas diarias de la Business Accounts API |
-| Visualizaciones | Parcial | Display API solo da el acumulado por vídeo; el dato diario requiere Business Accounts API o capturas propias |
-| Visitas al perfil | Parcial | Display API no lo expone; requiere cuenta TikTok for Business con Business Accounts API |
-| Me gusta / Comentarios / Compartidos | Parcial | Business Accounts API o acumulados por vídeo de la Display API |
-| Tiempo medio de visualización | Parcial | `average_time_watched`, solo Business Accounts API |
-| Porcentaje de finalización | Parcial | `full_video_watched_rate`, solo Business Accounts API |
-| Engagement | Parcial | Cálculo propio: (me gusta + comentarios + compartidos) ÷ visualizaciones |
+| Seguidores | Parcial | `follower_count` de `user/info` (instantánea de hoy; sin serie histórica diaria en esta colecta) |
+| Crecimiento | Parcial | Requiere serie histórica diaria de seguidores; sin ella queda «—» |
+| Visualizaciones | Parcial | Suma de `view_count` de los vídeos publicados en el periodo; la serie diaria no está disponible y queda `null` |
+| Visitas al perfil | Parcial | `profile_views` requiere el endpoint de insights de la Business Accounts API (no consultado todavía) |
+| Me gusta / Comentarios / Compartidos | Parcial | Suma de `like_count` / `comment_count` / `share_count` por vídeo publicado en el periodo |
+| Tiempo medio de visualización | Parcial | `average_time_watched` requiere el endpoint de insights (no consultado todavía) |
+| Porcentaje de finalización | Parcial | `full_video_watched_rate` requiere el endpoint de insights (no consultado todavía) |
+| Engagement | Parcial | Cálculo propio: (me gusta + comentarios + compartidos) ÷ visualizaciones de los vídeos publicados en el periodo |
 | Alcance | No disponible | La API solo expone alcance por vídeo; no se agrega para no duplicar usuarios |
 
 ### YouTube
@@ -336,7 +375,9 @@ disponible; nunca se muestra 0.
 
 ### Pendientes de esta relación
 
-- **Integraciones reales** de Instagram, Facebook, TikTok, YouTube (Fase 4).
+- **Integraciones reales**: Instagram, Facebook y YouTube implementados con
+  credenciales; colector de TikTok implementado, pendiente de aprobación de app y
+  credenciales reales (Fase 4).
 - **Histórico persistido** en Supabase (hoy solo demo o estado vacío) (Fase 4).
 - **Cron diario** de actualización y reintentos (Fase 5).
 - **Importación CSV de administración** para Spotify (utilidad privada) (Fase 4).
@@ -417,7 +458,7 @@ local y que «Cerrar sesión» devuelve a la pantalla de acceso y borra la cooki
 | Documentación de las tareas automáticas | Hecho — diseño del cron diario y del almacenamiento (§8); su implementación es Fase 4/5 |
 | Relación de métricas disponibles y pendientes | Hecho — §9, derivada de `src/lib/analytics/availability.ts` |
 | Pruebas de acceso no autorizado y de funcionamiento | Hecho — pruebas automáticas y comprobaciones manuales (§10) |
-| Integraciones reales de Instagram, Facebook, TikTok y YouTube | **Pendiente — Fase 4** |
+| Integraciones reales de Instagram, Facebook, TikTok y YouTube | **Parcial — Fase 4**: Instagram, Facebook y YouTube implementados; colector de TikTok implementado, pendiente de aprobación de app y credenciales |
 | Persistencia histórica en Supabase | **Pendiente — Fase 4** |
 | Cron diario y reintentos en Vercel | **Pendiente — Fase 5** |
 | Importación CSV de administración para Spotify | Hecho — `/analytics/admin`, CSV de Spotify for Creators (ver «Importación manual de Spotify (administración)») |
@@ -546,6 +587,7 @@ Obligatorias para el dashboard y la colecta diaria (los valores están en el fic
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | base de datos de métricas (esquema en `supabase/migrations/`) |
 | `META_APP_ID`, `META_APP_SECRET`, `META_PAGE_ACCESS_TOKEN`, `FB_PAGE_ID`, `IG_USER_ID` | Instagram + Facebook (token de página derivado de un token de usuario de larga duración) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `YT_CHANNEL_ID` | YouTube (Data + Analytics API) |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` (y `TIKTOK_REFRESH_TOKEN` opcional) | TikTok (Business Accounts API; sin credenciales queda Sin conectar) |
 | `CRON_SECRET` | protección del endpoint de cron (Vercel lo envía como `Authorization: Bearer` si existe la variable) |
 
 No se define `ANALYTICS_DEMO_MODE` en producción: con `VERCEL_ENV=production` la demo queda desactivada siempre.
@@ -561,7 +603,7 @@ No se define `ANALYTICS_DEMO_MODE` en producción: con `VERCEL_ENV=production` l
 1. Subir y fusionar la rama en `master` (dispara el deploy de producción).
 2. Cargar las variables en Vercel → Production.
 3. Abrir `/analytics` en producción e iniciar sesión.
-4. Lanzar el cron manualmente una vez y comprobar que el estado de Instagram, Facebook y YouTube pasa a OK y que las cifras aparecen.
+4. Lanzar el cron manualmente una vez y comprobar que el estado de Instagram, Facebook y YouTube pasa a OK y que las cifras aparecen (TikTok pasará a OK si sus credenciales están cargadas).
 
 ### Descarga automática local (opcional, solo tu máquina)
 

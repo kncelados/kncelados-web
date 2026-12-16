@@ -1,9 +1,9 @@
 /**
- * Daily collect orchestrator: runs each platform family (Meta, YouTube), keeps
- * platforms isolated (one failure never aborts the others), re-fetches a small
- * trailing window because platform metrics have latency (24-48 h for Meta, 2-3
- * days for YouTube Analytics), and writes through the `AnalyticsStore` contract
- * (idempotent upserts).
+ * Daily collect orchestrator: runs each platform family (Meta, YouTube, TikTok),
+ * keeps platforms isolated (one failure never aborts the others), re-fetches a
+ * small trailing window because platform metrics have latency (24-48 h for Meta
+ * and TikTok, 2-3 days for YouTube Analytics), and writes through the
+ * `AnalyticsStore` contract (idempotent upserts).
  */
 
 import { todayInMadrid } from "./format";
@@ -20,6 +20,7 @@ import {
   isInstagramConfigured,
 } from "./providers/meta";
 import { collectYoutube, isYoutubeConfigured } from "./providers/youtube";
+import { collectTiktok, isTiktokConfigured } from "./providers/tiktok";
 import {
   buildCollectWindows,
   readEnvString,
@@ -31,7 +32,7 @@ import {
 import type { IntegrationState, IsoDate, PlatformId, PlatformStatus } from "./types";
 import { DEFAULT_TIMEOUT_MS } from "./providers/http";
 
-export type CollectPlatformId = "instagram" | "facebook" | "youtube";
+export type CollectPlatformId = "instagram" | "facebook" | "youtube" | "tiktok";
 
 export type PlatformCollector = (
   env: CollectEnv,
@@ -63,7 +64,7 @@ export interface CollectReport {
 
 interface PlatformDefinition {
   platform: CollectPlatformId;
-  family: "meta" | "youtube";
+  family: "meta" | "youtube" | "tiktok";
   isConfigured: (env: CollectEnv) => boolean;
   collect: PlatformCollector;
 }
@@ -86,6 +87,12 @@ const PLATFORM_DEFINITIONS: readonly PlatformDefinition[] = [
     family: "youtube",
     isConfigured: isYoutubeConfigured,
     collect: collectYoutube,
+  },
+  {
+    platform: "tiktok",
+    family: "tiktok",
+    isConfigured: isTiktokConfigured,
+    collect: collectTiktok,
   },
 ];
 
