@@ -577,3 +577,14 @@ bun --env-file=<fichero-de-entorno> scripts/spotify-sync.mjs import   # importa 
 - `download` usa el selector «Desde el inicio» cuando la pestaña lo ofrece, pulsa todos los botones «Exportar» de Descripción general, Audiencia, Descubrimiento e Interacción y guarda los CSV. Spotify renombra columnas con el tiempo; el parser acepta las dos variantes conocidas («Escuchas»/«Reproducciones», «URI del episodio»/«Código URI del episodio», «Semana que empieza»/«Semana que comienza»).
 - `import` lee el entorno del proceso y escribe en Supabase; ejecútalo con `bun` (los CSV también se pueden subir desde `/analytics/admin`).
 - Se puede llevar al servidor 24/7 (misma herramienta en modo headless copiando el perfil de sesión), pero la sesión de Spotify caduca y habría que renovarla desde el PC de vez en cuando.
+
+### Tarea programada mensual (Windows)
+
+En el PC de edición hay una tarea del Programador de tareas de Windows llamada **«KNC Spotify Sync»**:
+
+- **Cuándo**: día 1 de cada mes a las 10:00 (con inicio diferido si el PC estaba apagado: `StartWhenAvailable`; solo se ejecuta con el usuario iniciado en sesión, porque necesita Brave con el perfil de sincronización).
+- **Qué hace**: ejecuta `C:\Users\rober\.knc-spotify\sync.cmd` → `node scripts/spotify-sync.mjs download` y `bun --env-file=<entorno> scripts/spotify-sync.mjs import`.
+- **Log**: `C:\Users\rober\.knc-spotify\sync.log` (se añade al final en cada ejecución).
+- **Lanzar a mano**: `Start-ScheduledTask -TaskName "KNC Spotify Sync"` en PowerShell, o desde el Programador de tareas.
+- **Sesión caducada**: si en el log aparece que no encuentra el panel, ejecuta una vez `node scripts/spotify-sync.mjs login` (abre Brave, inicias sesión a mano), y la tarea vuelve a funcionar.
+- No se ha puesto en el home-server porque el perfil de Brave con la sesión de Spotify está cifrado por Windows (DPAPI) y el inicio de sesión requiere navegador visible + MFA de Google/Spotify.
