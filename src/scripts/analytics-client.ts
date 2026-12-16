@@ -696,10 +696,7 @@ function initSidebar(): void {
   const closeButton = document.querySelector<HTMLButtonElement>(
     "[data-sidebar-close]",
   );
-  const backdrop = document.querySelector<HTMLElement>(
-    "[data-sidebar-backdrop]",
-  );
-  const desktop = window.matchMedia("(min-width: 1024px)");
+  const desktop = window.matchMedia("(min-width: 1200px)");
 
   const isOpen = (): boolean => sidebar.classList.contains("is-open");
 
@@ -710,8 +707,6 @@ function initSidebar(): void {
       "aria-label",
       open ? "Cerrar navegación" : "Abrir navegación",
     );
-    if (backdrop) backdrop.hidden = !open;
-    document.body.classList.toggle("an-nav-open", open && !desktop.matches);
     if (!open && restoreFocus) toggle.focus();
   };
 
@@ -726,7 +721,6 @@ function initSidebar(): void {
   });
 
   closeButton?.addEventListener("click", () => setOpen(false, true));
-  backdrop?.addEventListener("click", () => setOpen(false, true));
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isOpen()) {

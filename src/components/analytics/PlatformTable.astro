@@ -54,9 +54,9 @@ const TREND_COLOR = "#8985FF";
       Rendimiento por plataforma
     </h2>
   </div>
-  <div class="an-table-wrap">
-    <table class="an-table" data-sortable-table>
-      <thead>
+  <div class="an-table-wrap an-platform-table">
+    <table class="an-table" role="table" aria-labelledby="platforms-heading" data-sortable-table>
+      <thead role="rowgroup">
         <tr>
           <th scope="col" aria-sort="none">
             <button type="button" class="an-sort-btn" data-sort="name">
@@ -105,7 +105,7 @@ const TREND_COLOR = "#8985FF";
           </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {
           view.platforms.map((row) => {
             const href = `/analytics/${row.platform}?${query}`;
@@ -123,6 +123,7 @@ const TREND_COLOR = "#8985FF";
             const bestFormat = bestPostFormat(view.posts, row.platform);
             return (
               <tr
+                role="row"
                 class="an-row"
                 data-href={href}
                 data-platform={row.platform}
@@ -133,7 +134,7 @@ const TREND_COLOR = "#8985FF";
                 data-sort-reach={row.reach.value ?? ""}
                 data-sort-posts={row.posts.value ?? ""}
               >
-                <td>
+                <td role="cell">
                   <div class="an-platform-cell">
                     <PlatformLogo platform={row.platform} />
                     <a class="an-platform-name" href={href}>
@@ -152,7 +153,8 @@ const TREND_COLOR = "#8985FF";
                     />
                   </div>
                 </td>
-                <td>
+                <td role="cell">
+                  <span class="an-compact-label">Seguidores</span>
                   {row.followers.value === null ? (
                     <span
                       class="an-dash an-has-tip an-tip--end"
@@ -167,7 +169,8 @@ const TREND_COLOR = "#8985FF";
                     <span>{formatInteger(row.followers.value)}</span>
                   )}
                 </td>
-                <td>
+                <td role="cell">
+                  <span class="an-compact-label">Crecimiento</span>
                   {row.growthPct === null ? (
                     <span
                       class="an-dash an-has-tip an-tip--end"
@@ -184,7 +187,8 @@ const TREND_COLOR = "#8985FF";
                     </span>
                   )}
                 </td>
-                <td>
+                <td role="cell">
+                  <span class="an-compact-label">Reproducciones</span>
                   {row.views.value === null ? (
                     <span
                       class="an-dash an-has-tip an-tip--end"
@@ -215,7 +219,8 @@ const TREND_COLOR = "#8985FF";
                     </div>
                   )}
                 </td>
-                <td>
+                <td role="cell">
+                  <span class="an-compact-label">Alcance</span>
                   {row.reach.value === null ? (
                     <span
                       class="an-dash an-has-tip an-tip--end"
@@ -246,7 +251,8 @@ const TREND_COLOR = "#8985FF";
                     </div>
                   )}
                 </td>
-                <td>
+                <td role="cell">
+                  <span class="an-compact-label">Publicaciones</span>
                   {row.posts.value === null ? (
                     <span
                       class="an-dash an-has-tip an-tip--end"
@@ -261,7 +267,8 @@ const TREND_COLOR = "#8985FF";
                     <span>{formatInteger(row.posts.value)}</span>
                   )}
                 </td>
-                <td>
+                <td role="cell">
+                  <span class="an-compact-label">Tendencia</span>
                   <div class="an-trend-cell">
                     {trend.length >= 2 ? (
                       <Sparkline
@@ -277,7 +284,8 @@ const TREND_COLOR = "#8985FF";
                     )}
                   </div>
                 </td>
-                <td>
+                <td role="cell">
+                  <span class="an-compact-label">Mejor formato</span>
                   <span
                     class="an-best-format"
                     title={
@@ -286,10 +294,10 @@ const TREND_COLOR = "#8985FF";
                         : `Sin publicaciones con datos en ${row.name}`
                     }
                   >
-                    Mejor formato: <span class="an-best-format-value">{bestFormat ?? "—"}</span>
+                    <span class="an-best-format-value">{bestFormat ?? "—"}</span>
                   </span>
                 </td>
-                <td>
+                <td role="cell">
                   <a
                     class="an-row-chevron"
                     href={href}

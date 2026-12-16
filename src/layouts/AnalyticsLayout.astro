@@ -39,13 +39,6 @@ const sectionLabel = SECTION_LABELS[active] ?? "Resumen";
     <PlatformSprite />
     <div class="an-shell">
       <Sidebar active={active} view={view} logoutRedirect={logoutRedirect} />
-      <div
-        class="an-sidebar-backdrop"
-        data-sidebar-backdrop
-        aria-hidden="true"
-        hidden
-      >
-      </div>
       <div class="an-shell-main">
         <AnalyticsHeader sectionLabel={sectionLabel} />
         <main class="an-main" id="an-content">
@@ -65,18 +58,16 @@ const sectionLabel = SECTION_LABELS[active] ?? "Resumen";
     </div>
     <noscript>
       <style is:inline>
-        @media (max-width: 1023.98px) {
+        @media (max-width: 1199.98px) {
           .an-shell {
             display: block;
           }
-          .an-sidebar {
+          .an-shell .an-sidebar {
+            display: flex;
             position: static;
-            width: 100%;
-            height: auto;
-            transform: none;
-            visibility: visible;
-            border-right: 0;
-            border-bottom: 1px solid var(--an-border);
+          }
+          .an-shell-main {
+            display: block;
           }
           .an-nav-toggle,
           .an-sidebar-close {
