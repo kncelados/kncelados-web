@@ -44,4 +44,4 @@ datos/data/
 # taste-skill scratch (checker profiles, screenshots)
 .taste-skill/
 shots/
-.env*
+.env.local
