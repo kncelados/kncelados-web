@@ -286,6 +286,20 @@ html {
 .an-page-head-left {
   min-width: 0;
 }
+.an-report-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  width: 100%;
+}
+
+.an-report-head .an-btn-export {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
 
 .an-title {
   display: flex;

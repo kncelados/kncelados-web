@@ -53,21 +53,23 @@ const chartData = safeJsonForScript({
       basePath="/analytics"
       view={view}
     />
-    <button
-      type="button"
-      class="an-btn-export"
-      data-export-report
-      aria-label="Exportar Reporte"
-    >
-      <Icon name="download" size={15} />
-      <span>Exportar Reporte</span>
-    </button>
   </Fragment>
 
   <Fragment slot="head">
-    <div class="an-page-head-left">
-      <h1 class="an-title">Resumen de redes</h1>
-      <p class="an-subtitle">{subtitle}</p>
+    <div class="an-report-head">
+      <div class="an-page-head-left">
+        <h1 class="an-title">Resumen de redes</h1>
+        <p class="an-subtitle">{subtitle}</p>
+      </div>
+      <button
+        type="button"
+        class="an-btn-export"
+        data-export-report
+        aria-label="Exportar Reporte"
+      >
+        <Icon name="download" size={15} />
+        <span>Exportar Reporte</span>
+      </button>
     </div>
   </Fragment>
 
